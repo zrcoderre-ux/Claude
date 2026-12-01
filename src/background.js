@@ -2806,6 +2806,37 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
   }
+  // The eCourt button in a run's chats (src/run-panel.js; the owner,
+  // 2026-12-01: open the case's eCourt page from the run "so I don't have to
+  // go back to PDF+"). The run's own record names the page (caseWindowUrl,
+  // given by PDF+'s request), never the page asking. It stays in the window
+  // the chat is in: a tab there showing the case is brought forward
+  // (W.caseEcourtTab), else the page opens as a new tab beside the chat. A
+  // window holding eCourt is shared from then on (inCaseWindow), so Close
+  // window leaves it, as it does an eCourt page E-Court Suite moved in.
+  if (msg && msg.type === "cum-open-ecourt" && msg.runId) {
+    (async () => {
+      const run = await readRun(msg.runId);
+      if (!run) return { ok: false, error: "that run is gone" };
+      const url = W.caseWindowUrl(run.caseWindowUrl || "");
+      if (!url) return { ok: false, error: "this run has no eCourt page" };
+      const from = sender && sender.tab;
+      const windowId = from && typeof from.windowId === "number" ? from.windowId : null;
+      const have = windowId != null ? W.caseEcourtTab(await tabsInWindow(windowId), url) : null;
+      if (have) {
+        await chrome.tabs.update(have.id, { active: true });
+        return { ok: true, opened: false };
+      }
+      const opts = { url, active: true };
+      if (windowId != null) opts.windowId = windowId;
+      if (from && typeof from.index === "number") opts.index = from.index + 1;
+      await chrome.tabs.create(opts);
+      return { ok: true, opened: true };
+    })()
+      .then(sendResponse)
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
   // Move to a step of a run, wherever it happened. The workflow index asks;
   // this owns the tabs, so it does the moving: find the conversation that step
   // ran in, bring it forward, and tell it which message to scroll to.

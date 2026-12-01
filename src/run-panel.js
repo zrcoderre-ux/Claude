@@ -24,12 +24,14 @@
 
   const ID = "cum-run";
   const BTN_ID = "cum-run-btn";
+  const EC_ID = "cum-run-ecourt";
   const POS_KEY = "cum_run_pos";
   const OPEN_KEY = "cum_run_open";
   const SCAN_MS = 2000;
 
   let el = null;
   let btn = null;
+  let ecBtn = null; // the case's eCourt page, on a run set up from PDF+
   let listEl = null;
   let titleEl = null;
   let open = false;
@@ -112,6 +114,17 @@
       setOpen(!open);
     });
 
+    // eCourt: the case's page, for a run PDF+ set up for a case (the owner,
+    // 2026-12-01: "a button that opens the e-court page inside any claude
+    // runs for that case. That way I don't have to go back to PDF+ to do
+    // it"). The worker opens it from the run's own record (cum-open-ecourt).
+    ecBtn = document.createElement("button");
+    ecBtn.id = EC_ID;
+    ecBtn.type = "button";
+    ecBtn.hidden = true;
+    ecBtn.innerHTML = `<span class="cum-run-ico">⚖</span><span>eCourt</span>`;
+    ecBtn.addEventListener("click", openEcourt);
+
     el = document.createElement("div");
     el.id = ID;
     el.hidden = true;
@@ -139,12 +152,22 @@
       btn.classList.remove("cum-run-loose", "cum-run-docked");
       if (el) el.classList.add("cum-inline");
       T.put("run", btn, el);
+      if (ecBtn) {
+        ecBtn.classList.remove("cum-run-loose", "cum-run-docked");
+        T.put("ecourt", ecBtn);
+      }
       return;
     }
     const where = H ? H.place(btn) : "loose";
     btn.classList.toggle("cum-run-loose", where === "loose");
     btn.classList.toggle("cum-run-docked", where === "docked");
     if (!H && btn.parentNode !== document.body) document.body.appendChild(btn);
+    // No tray: beside the run button, wherever that went.
+    if (ecBtn && btn.parentNode && btn.nextSibling !== ecBtn) btn.parentNode.insertBefore(ecBtn, btn.nextSibling);
+    if (ecBtn) {
+      ecBtn.classList.toggle("cum-run-loose", where === "loose");
+      ecBtn.classList.toggle("cum-run-docked", where === "docked");
+    }
   }
 
   function setOpen(next) {
@@ -161,12 +184,22 @@
     return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   }
 
+  // The run's case page, if PDF+ gave it one (W.caseWindowUrl), else "".
+  function caseUrl() {
+    return (run && W.caseWindowUrl && W.caseWindowUrl(run.caseWindowUrl || "")) || "";
+  }
+
   function render() {
     if (!el) return;
     const has = steps.length > 0;
     if (btn) {
       btn.hidden = !has;
       btn.querySelector(".cum-run-count").textContent = has ? String(steps.length) : "";
+    }
+    if (ecBtn) {
+      ecBtn.hidden = !has || !caseUrl();
+      if (!ecBtn.classList.contains("cum-ec-bad"))
+        ecBtn.title = "Open this case's eCourt page in this window (a tab here already showing it is brought forward)";
     }
     el.hidden = !open || !has;
     if (el.hidden) return;
@@ -203,6 +236,27 @@
         (s.prompt || "");
       row.addEventListener("click", () => goTo(s));
       listEl.appendChild(row);
+    }
+  }
+
+  function openEcourt() {
+    if (!run || !caseUrl()) return;
+    const bad = (what) => {
+      if (!ecBtn) return;
+      ecBtn.classList.add("cum-ec-bad");
+      ecBtn.title = "eCourt: " + what;
+      setTimeout(() => {
+        ecBtn.classList.remove("cum-ec-bad");
+        render();
+      }, 2600);
+    };
+    try {
+      chrome.runtime.sendMessage({ type: "cum-open-ecourt", runId: run.id }, (res) => {
+        void chrome.runtime.lastError;
+        if (!res || !res.ok) bad((res && res.error) || "couldn't open the case's page");
+      });
+    } catch (e) {
+      bad("couldn't open the case's page (reload this tab)");
     }
   }
 
@@ -376,12 +430,14 @@
         steps = [];
         if (el) el.hidden = true;
         if (btn) btn.hidden = true;
+        if (ecBtn) ecBtn.hidden = true;
       }
     }
     readRun().then(() => {
       if (!steps.length) {
         if (el) el.hidden = true;
         if (btn) btn.hidden = true;
+        if (ecBtn) ecBtn.hidden = true;
         return;
       }
       build();

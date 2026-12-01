@@ -4089,6 +4089,20 @@ test("a run from PDF+ keeps its case's eCourt page, for the case's window", () =
   assert.strictEqual(W.applyRunEdit(run, { caseWindowUrl: "https://example.com/" }, NOW + 1).caseWindowUrl, null);
 });
 
+test("a run chat's eCourt button brings forward the case's tab in its window, else opens one", () => {
+  const url = "https://civil.lacourt.org/ecourt/ecms/case?id=111";
+  const chat = { id: 1, url: "https://claude.ai/chat/aaa", active: true };
+  const other = { id: 2, url: "https://civil.lacourt.org/ecourt/ecms/case?id=222" };
+  const docs = { id: 3, url: "https://civil.lacourt.org/ecourt/ecms/case/documents?id=111" };
+  const parties = { id: 4, url: "https://civil.lacourt.org/ecourt/ecms/case/parties?id=111" };
+  assert.strictEqual(W.caseEcourtTab([chat, other], url), null, "another case's page is not this one's");
+  assert.strictEqual(W.caseEcourtTab([chat, other, docs, parties], url), parties, "the last of the case's tabs");
+  assert.strictEqual(W.caseEcourtTab([chat, Object.assign({}, docs, { active: true }), parties], url).id, 3, "the one in front first");
+  assert.strictEqual(W.caseEcourtTab([{ id: 5, pendingUrl: url }], url).id, 5, "a tab still loading");
+  assert.strictEqual(W.caseEcourtTab([docs], "https://example.com/"), null, "no case page on the run");
+  assert.strictEqual(W.caseEcourtTab(null, url), null);
+});
+
 test("a run joins only the case's own window, never one with other work in it", () => {
   const url = "https://civil.lacourt.org/ecourt/ecms/case?id=111";
   const own = [url + "&formId=395", "https://civil.lacourt.org/ecourt/ecms/doc?docId=9", "chrome-extension://abcdefghijklmnopabcdefghijklmnop/page-pdf/view.html?x", "https://claude.ai/chat/aaa"];

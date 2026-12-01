@@ -1889,6 +1889,18 @@
     );
   }
 
+  // The eCourt button in a run's chats (the owner, 2026-12-01: "a button that
+  // opens the e-court page inside any claude runs for that case. That way I
+  // don't have to go back to PDF+ to do it"). It works in the window the chat
+  // is in: a tab there already showing the case (any of its sub-tabs) is
+  // brought forward, the one in front first, else the last; none, and the
+  // case's page opens as a new tab beside the chat. Returns that tab or null.
+  function caseEcourtTab(tabs, caseUrl) {
+    if (!caseWindowUrl(caseUrl)) return null;
+    const mine = (tabs || []).filter((t) => t && sameEcourtCase(String(t.url || t.pendingUrl || ""), caseUrl));
+    return mine.find((t) => t.active) || mine[mine.length - 1] || null;
+  }
+
   function applyRunEdit(run, patch, now) {
     if (!run) return run;
     const p = patch || {};
@@ -4139,6 +4151,7 @@
     caseWindowUrl,
     sameEcourtCase,
     isCaseWindow,
+    caseEcourtTab,
     markHeld,
     markCanceled,
     progressText,
