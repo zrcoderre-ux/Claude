@@ -1325,6 +1325,40 @@ html.cum-ctx-reading [data-base-ui-popup-backdrop] {
 }
 
 #cum-run-btn[hidden] { display: none; }
+
+/* eCourt: the case's page, beside the run button on a run PDF+ set up. */
+#cum-run-ecourt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+#cum-run-ecourt[hidden] { display: none; }
+#cum-run-ecourt:hover { background: rgba(0, 0, 0, 0.06); }
+#cum-run-ecourt.cum-ec-bad { border-color: #b3261e; color: #b3261e; }
+#cum-run-ecourt.cum-run-docked {
+  pointer-events: auto;
+  background: #ffffff;
+  color: #1f1f1f;
+  border-color: rgba(0, 0, 0, 0.18);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+#cum-run-ecourt.cum-run-loose {
+  position: fixed;
+  left: 16px;
+  bottom: 184px; /* above the run button */
+  z-index: 2147483643;
+}
 #cum-run-btn:hover { background: rgba(0, 0, 0, 0.06); }
 #cum-run-btn.cum-run-on { background: rgba(201, 100, 66, 0.14); }
 .cum-run-ico { font-size: 13px; line-height: 1; }
@@ -1464,6 +1498,11 @@ html.cum-ctx-reading [data-base-ui-popup-backdrop] {
   #cum-run-btn.cum-run-on { background: rgba(224, 135, 101, 0.2); }
   #cum-run-btn.cum-run-loose,
   #cum-run-btn.cum-run-docked { background: #2a2a28; color: #f0efea; }
+  #cum-run-ecourt { border-color: rgba(255, 255, 255, 0.22); }
+  #cum-run-ecourt:hover { background: rgba(255, 255, 255, 0.08); }
+  #cum-run-ecourt.cum-run-loose,
+  #cum-run-ecourt.cum-run-docked { background: #2a2a28; color: #f0efea; }
+  #cum-run-ecourt.cum-ec-bad { border-color: #f2b8b5; color: #f2b8b5; }
   .cum-run-count, .cum-run-title, .cum-run-sub { color: #a5a29a; }
   .cum-run-head { border-bottom-color: rgba(255, 255, 255, 0.1); }
   .cum-run-close { color: #a5a29a; }

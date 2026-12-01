@@ -2211,6 +2211,14 @@ level:
   case's run chats, and E-Court Suite puts the eCourt page into the window one
   of them is open in. A run window holding eCourt is shared from then on, so
   Close window takes only the run's chat tabs there as well (`inCaseWindow`).
+  And from inside the run: every chat of a run set up from PDF+ for a case
+  carries an **eCourt** button beside the run button (⇄), which opens the
+  case's eCourt page without going back to PDF+. It stays in the window the
+  chat is in: a tab there already showing the case (any of its sub-tabs) is
+  brought forward, else the page opens as a new tab beside the chat
+  (`cum-open-ecourt`, `W.caseEcourtTab`). The page comes from the run's own
+  record (`caseWindowUrl`), so a run PDF+ gave no eCourt link, or one not set
+  up from PDF+, shows no button.
 - **Conversations.** A run addresses chats by URL, so even the same conversation
   open twice can't confuse it.
 - **Signals.** The response-stream and clipboard hooks are page-scoped — a turn
