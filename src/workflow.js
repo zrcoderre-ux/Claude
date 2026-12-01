@@ -3977,6 +3977,48 @@
     return { windowId, open: (urls || []).filter((u) => !openIn(u)) };
   }
 
+  /**
+   * The window a run's next NEW chat opens in, when its chats have left the
+   * window the run recorded (the owner, 2026-12-01: "claude extension open[ed]
+   * chat B of a run in the current focus window, rather in the window that
+   * held Chat A"). A run's tab can move after it opens: a page behind the
+   * tab you are working in is moved into a window of its own (cum-show-tab),
+   * E-Court Suite moves a case's chat into the case's window, or you drag it.
+   * The run's record kept the window it started in, so the next chat went
+   * back there — for a run in your own window, the one in front.
+   *
+   * `urls`: the run's chats' conversations, the one used last first
+   * (runChatOrder); `tabs`: every open tab of an ordinary window
+   * ({ url, windowId }); `recorded`: the run's window. The recorded window
+   * while it still holds any of them; else the window holding the first of
+   * them open anywhere; else null (none open: the run's usual rule stands).
+   */
+  function runChatsWindow(urls, tabs, recorded, same) {
+    const list = (tabs || []).filter((t) => t && (t.url || t.pendingUrl) && t.windowId != null);
+    const at = (t) => t.url || t.pendingUrl;
+    const mine = list.filter((t) => (urls || []).some((u) => u && same(at(t), u)));
+    if (!mine.length) return null;
+    if (recorded != null && mine.some((t) => t.windowId === recorded)) return recorded;
+    for (const u of urls) {
+      const t = u && mine.find((x) => same(at(x), u));
+      if (t) return t.windowId;
+    }
+    return null;
+  }
+
+  /** A run's chats' conversations, the one a step used last first. */
+  function runChatOrder(run) {
+    const chats = (run && run.chats) || {};
+    const ids = [];
+    const rows = (run && run.transcript) || [];
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const id = rows[i] && rows[i].chatId;
+      if (id && ids.indexOf(id) === -1) ids.push(id);
+    }
+    for (const id of Object.keys(chats)) if (ids.indexOf(id) === -1) ids.push(id);
+    return ids.map((id) => chats[id] && trimmed(chats[id].url)).filter(Boolean);
+  }
+
   const api = {
     showChatsPlan,
     distinctPseudoKeys,
@@ -4152,6 +4194,8 @@
     sameEcourtCase,
     isCaseWindow,
     caseEcourtTab,
+    runChatsWindow,
+    runChatOrder,
     markHeld,
     markCanceled,
     progressText,

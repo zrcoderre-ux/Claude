@@ -1217,6 +1217,12 @@ async function groupRunChats(run, windowId) {
 async function runTab(run, url, canReuse) {
   let windowId = typeof run.windowId === "number" ? run.windowId : null;
   if (windowId != null && !(await windowExists(windowId))) windowId = null;
+  // Where the run's chats are NOW, if they have left the window it recorded
+  // (W.runChatsWindow: moved out from behind your tab by cum-show-tab, into a
+  // case's window by E-Court Suite, or dragged): a new chat joins them there,
+  // and the caller makes that the run's window (withWindow).
+  const follow = await runChatsHome(run, windowId);
+  if (follow != null) windowId = follow;
   // A run set up from PDF+ for a case (run.caseWindowUrl): its chats go into
   // the window the case's eCourt page is open in, if one is, as a tab of
   // each, rather than a window of their own (the owner, November 2026: a
@@ -1313,6 +1319,20 @@ async function runTab(run, url, canReuse) {
     return { tab, windowId, created: true };
   } catch (e) {
     return { tab: null, windowId };
+  }
+}
+
+// The ordinary window holding the run's chats (W.runChatsWindow), or null.
+async function runChatsHome(run, recorded) {
+  const urls = W.runChatOrder(run);
+  if (!urls.length) return null;
+  try {
+    const wins = await chrome.windows.getAll({ windowTypes: ["normal"] });
+    const ok = new Set((wins || []).filter((w) => w && !w.incognito).map((w) => w.id));
+    const tabs = (await chrome.tabs.query({ url: "https://claude.ai/*" })).filter((t) => t && ok.has(t.windowId));
+    return W.runChatsWindow(urls, tabs, recorded, (x, y) => J.sameConversationUrl(x, y));
+  } catch (e) {
+    return null;
   }
 }
 
@@ -1466,7 +1486,8 @@ async function stepTab(run, savedUrl, chat, chatId) {
     const known = await knownChatTab(run.id, chatId, savedUrl);
     if (known) {
       // (A discarded one is reloaded by sendStep, as anywhere else.)
-      // The run's own window stays its home; only this tab lives elsewhere.
+      // The run's own window stays its home here; a NEW chat follows the
+      // run's chats to where they are now (runTab, runChatsHome).
       const home = typeof run.windowId === "number" ? run.windowId : known.windowId;
       return { tab: known, windowId: home };
     }

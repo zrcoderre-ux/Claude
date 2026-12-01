@@ -4073,6 +4073,25 @@ test("Open chats: the window already holding one of the run's chats takes the re
   assert.deepStrictEqual(W.showChatsPlan(urls, [{ url: "https://example.com", windowId: 3 }], same), { windowId: null, open: urls });
 });
 
+test("a run's new chat joins the window its chats are in, not the one it started in", () => {
+  const same = (a, b) => String(a).replace(/\/+$/, "") === String(b).replace(/\/+$/, "");
+  const A = "https://claude.ai/chat/aaa";
+  const C = "https://claude.ai/chat/ccc";
+  const moved = [{ url: A, windowId: 9 }, { url: "https://claude.ai/new", windowId: 1 }];
+  assert.strictEqual(W.runChatsWindow([A], moved, 1, same), 9, "chat A moved out of the window in front: chat B follows it");
+  assert.strictEqual(W.runChatsWindow([A, C], [{ url: A, windowId: 9 }, { url: C + "/", windowId: 1 }], 1, same), 1, "the recorded window while it still holds one of them");
+  assert.strictEqual(W.runChatsWindow([C, A], [{ url: A, windowId: 9 }, { pendingUrl: C, windowId: 4 }], 1, same), 4, "else the one used last");
+  assert.strictEqual(W.runChatsWindow([A], [{ url: "https://claude.ai/new", windowId: 1 }], 1, same), null, "none open: the run's usual rule");
+  assert.strictEqual(W.runChatsWindow([], moved, 1, same), null);
+  const run = {
+    chats: { a: { url: A }, b: { url: null }, c: { url: C } },
+    transcript: [{ chatId: "a" }, { chatId: "c" }, { chatId: "a" }],
+  };
+  assert.deepStrictEqual(W.runChatOrder(run), [A, C], "the chat used last first; one never opened left out");
+  assert.deepStrictEqual(W.runChatOrder({ chats: { c: { url: C } } }), [C]);
+  assert.deepStrictEqual(W.runChatOrder(null), []);
+});
+
 test("a run from PDF+ keeps its case's eCourt page, for the case's window", () => {
   const url = "https://civil.lacourt.org/ecourt/ecms/case?id=111";
   assert.strictEqual(W.caseWindowUrl(url), url);

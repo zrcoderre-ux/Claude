@@ -2078,6 +2078,15 @@ rather than something you asked for. **Open this run in a window of its own** is
 a workflow setting like every other, so a run inherits it and can change it for
 that matter alone.
 
+**A new chat joins the run's chats where they are now.** A run's tab can leave
+the window the run started in: a page behind the tab you are working in is moved
+into a window of its own to be seen, E-Court Suite moves a case's chat into the
+case's window, or you drag it. The run's next new chat then opens in the window
+holding its chats (the one it used last, if they are in several), and that
+becomes the run's window, rather than going back to the window it started in,
+which for a run in your own window is the one in front (`W.runChatsWindow`).
+While the run's recorded window still holds any of its chats, nothing changes.
+
 **A run's chats sit in a tab group**, whichever window they open in — at run
 start, as each step opens its conversation, and again when **Open chats**
 brings them back. The group is named and colored **for the case**, the way
