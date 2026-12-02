@@ -1498,6 +1498,19 @@ finds the request already taken says so rather than blaming the host.
 - a run whose name carries a case number still needs a key that covers it
   before it will go anywhere.
 
+**Save and start waits for the key, then goes on its own.** In a run's editor
+opened from PDF+, **Save and start this run** is disabled until PDF+'s papers
+have come over and the case's pseudonym key is attached (hover it to see which
+it is waiting on). Once both are in, the extension presses it for you — the
+same press, so the same questions (a PDF, a run with nothing to upload) are
+still asked — provided the run is set to start (its When is not *Not yet — leave it set up
+and waiting*). The
+banner's **Start once the key is attached** switch turns the press off; it
+ships on at the owner's request (December 2026), and with it off Save simply
+unlocks when the key is in. A folder with no key keeps Save held (attach one
+with the key picker and it goes on from there); a pick the LEAKS gate stopped,
+or a request the host could not serve, lets Save go and starts nothing.
+
 Only the files that door could take — what is under `Text Files`, and the
 spreadsheets (key candidates) — are read across; the rest of the folder comes
 as empty stand-ins carrying their paths, so the LEAKS gate and the split see the

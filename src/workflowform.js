@@ -639,7 +639,9 @@
               );
               await rememberKeyFile(id, new Uint8Array(buf.slice(0)), f.name);
               wf.pseudoKeyId = id;
-              loadPseudoKeys();
+              // Awaited: Save reads the picker, so a run started the moment the
+              // key is in (a run from PDF+) must find it there.
+              await loadPseudoKeys();
               flash(
                 (folder ? folder : f.name) +
                   " is the pseudonym key — attached to this run instead of uploaded."
@@ -703,7 +705,7 @@
       if (!gated || gated.hit) return true;
       const split = DD.splitCaseFolder(gated.files, { isCaseName: isCaseFolderName });
       if (!split.ok) return false;
-      addFiles(split.docs.map((x) => x.file));
+      const docsDone = addFiles(split.docs.map((x) => x.file));
       flash(DD.summarizeCase(split));
       // The matter's name, from the folder that IS the matter — but never over
       // a name already typed: what you wrote about this run beats what the
@@ -714,15 +716,18 @@
       // taking apart in one gesture. Read in order and stop at the first real
       // one; a folder with no key in it is said out loud, because a run whose
       // name carries a case number needs one before it will go anywhere.
-      (async () => {
-        for (const k of split.keys) if (await attachKeyFile(k.file, split.root)) return;
-        if (ui.pseudo && ui.pseudo.value) return; // one was already attached
+      const keyDone = (async () => {
+        for (const k of split.keys) if (await attachKeyFile(k.file, split.root)) return true;
+        if (ui.pseudo && ui.pseudo.value) return true; // one was already attached
         flash(
           "No pseudonym key in " + split.root + " — attach one below, or this run won't go out: " +
             "its name carries a case number.",
           true
         );
+        return false;
       })();
+      // For a run from PDF+ (takeFromPdfPlus): when the papers and the key are in.
+      caseTake = { docs: Promise.resolve(docsDone).catch(() => {}), key: keyDone.catch(() => false) };
       return true;
     }
 
@@ -1558,6 +1563,8 @@
     // the template owns its name and what it does, the run owns the matter's
     // name and the matter's papers, and neither should be offered the other's.
     let editingRun = false;
+    let pdfplusHold = null; // a run from PDF+ held for its key: { auto, docsPending }
+    let caseTake = null; // the last case folder taken: { docs, key } promises
     // The case's eCourt page, from a run set up from PDF+ (takeFromPdfPlus):
     // saved with the run, whose chats then open in that page's window.
     let caseWindowUrl = "";
@@ -1593,6 +1600,12 @@
         : "";
     }
     if (ui.pseudo) ui.pseudo.addEventListener("change", markPasteKey);
+    // A key attached by hand releases a run from PDF+ as one from its folder does.
+    if (ui.pseudo)
+      ui.pseudo.addEventListener("change", () => {
+        syncSaveHold();
+        maybeProceed();
+      });
     // The guard's "Paste with the pseudonyms", for a paste onto the editor
     // that the editor would have made a document of.
     el.addEventListener("cum-wf-paste-doc", (e) => {
@@ -1603,9 +1616,11 @@
     // The popup's stored key library — read fresh each open, so a key loaded a
     // moment ago is already offered.
     function loadPseudoKeys() {
-      if (!ui.pseudo) return;
+      if (!ui.pseudo) return Promise.resolve();
+      return new Promise((done) => {
       try {
         chrome.storage.local.get("cum_pseudo_keys", (res) => {
+          try {
           const keys = (res && res.cum_pseudo_keys) || {};
           ui.pseudo.innerHTML = "";
           const none = document.createElement("option");
@@ -1646,13 +1661,65 @@
           if (ui.pseudo.value !== ((wf && wf.pseudoKeyId) || ""))
             ui.pseudo.value = ""; // the stored key is gone; don't pretend
           markPasteKey();
+          } finally {
+            done();
+            syncSaveHold();
+            maybeProceed();
+          }
         });
       } catch (e) {
         /* the picker just stays at None */
+        done();
       }
+      });
+    }
+
+    // ---- a run from PDF+: held until its key is in, then started -------------
+    //
+    // The owner (2026-12-02): "When opened from PDF+ save and start this run
+    // should be disabled until after the pseudonym key uploads" … "and should
+    // then proced automatically once it does (auto click save and start this
+    // run) or the equivlent of such a click". src/pdfplus-run.js holds the
+    // editor (holdForKey) before the papers come over; Save stays disabled
+    // until the case folder's papers are in (the PDF question answered) and a
+    // key is attached, then it is pressed here, exactly as a click would
+    // press it, where the run is set to start (not a draft) and the banner's
+    // switch is on. A key attached by hand counts as well. Nothing else
+    // releases it but Cancel, or the papers failing to come over.
+    // (pdfplusHold and caseTake are declared with editingRun, above.)
+    function keyAttached() {
+      return !!(ui.pseudo && ui.pseudo.value);
+    }
+    function armed() {
+      return !!(ui.whenRow && !ui.whenRow.hidden && ui.when.value !== "draft");
+    }
+    function syncSaveHold() {
+      if (!pdfplusHold) return;
+      const wait = pdfplusHold.docsPending || !keyAttached();
+      ui.save.disabled = wait;
+      ui.save.title = !wait
+        ? ""
+        : pdfplusHold.docsPending
+        ? "Waiting for PDF+'s papers to come over"
+        : "Waiting for the case's pseudonym key to be attached";
+    }
+    function releaseHold() {
+      pdfplusHold = null;
+      caseTake = null;
+      ui.save.disabled = false;
+      ui.save.title = "";
+    }
+    function maybeProceed() {
+      const h = pdfplusHold;
+      if (!h || h.docsPending || !keyAttached() || !wf) return;
+      releaseHold();
+      if (!h.auto || !armed()) return;
+      flash("The pseudonym key is attached — starting the run, as Save and start this run would.");
+      ui.save.click();
     }
 
     function open(workflow) {
+      releaseHold();
       wf = workflow;
       editingRun = false;
       caseWindowUrl = "";
@@ -1703,6 +1770,7 @@
     }
 
     function close() {
+      releaseHold();
       el.hidden = true;
       wf = null;
       runSink = null;
@@ -1882,6 +1950,17 @@
       // carries a case number — so the split, never the ordinary walk, decides
       // what goes. The hearing's date fills the run date where none is typed.
       // Answers { ok, why }.
+      // Save held until the papers and the key are in, then pressed where
+      // `auto` (src/pdfplus-run.js; see maybeProceed). Only a run being edited.
+      holdForKey(o) {
+        if (!editingRun) return false;
+        pdfplusHold = { auto: !!(o && o.auto), docsPending: true };
+        syncSaveHold();
+        return true;
+      },
+      releaseHold() {
+        releaseHold();
+      },
       takeFromPdfPlus(files, info) {
         const i = info || {};
         if (!editingRun) return { ok: false, why: "norun" };
@@ -1897,7 +1976,27 @@
             if (ui.dateNative) ui.dateNative.value = i.runDate;
           }
         }
+        caseTake = null;
         takePicked(files);
+        const take = caseTake;
+        caseTake = null;
+        if (pdfplusHold) {
+          if (!take) {
+            // Not taken as a case folder (the LEAKS gate held it): nothing to
+            // wait for, and nothing to start on its own.
+            pdfplusHold.docsPending = false;
+            pdfplusHold.auto = false;
+            syncSaveHold();
+          } else {
+            take.docs.then(() => {
+              if (!pdfplusHold) return;
+              pdfplusHold.docsPending = false;
+              syncSaveHold();
+              maybeProceed();
+            });
+            take.key.then(() => maybeProceed());
+          }
+        }
         // A run from PDF+ never borrows whatever window was used last (the
         // owner, 2026-11-25: "Claude runs opened from pdf+ open in an existing
         // ( not the ecourt of that same case) window when they should get

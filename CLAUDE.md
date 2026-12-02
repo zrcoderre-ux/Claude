@@ -71,6 +71,12 @@ than inline in the wiring.
   `fakeAtSend`, `PM.AUTOSWAP_KEY`). The composer must never SHOW the fake for
   a name you typed (owner, October 2026). Its own switch in the key panel;
   Esc on the prompt keeps a name as typed, and the send gate still holds it.
+  A third, also by the owner's request (December 2026): **Start once the key
+  is attached** ships ON — a run's editor opened from PDF+ holds Save and
+  start until PDF+'s papers are in and the pseudonym key is attached, then
+  presses it (`holdForKey`/`maybeProceed` in `src/workflowform.js`,
+  `cum_pdfplus_autostart` on PDF+'s banner, `src/pdfplus-run.js`). Never for
+  a run whose When is "Not yet".
 - **No warning about the key READER, anywhere (standing instruction from the
   repo owner, September 2026).** A key or a master-key case made under an
   older `PARSE_VERSION` is re-read silently where its workbook was kept and
