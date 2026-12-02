@@ -93,9 +93,14 @@
   // one in another run's window (its pinned copy) or a reloaded one used to
   // set the next case's run up in that window. Read once, then taken off, so
   // a reload of this page does not act again.
-  let opener = /(?:^#|&)pdfplus-run(?:&|$)/.test(location.hash || "");
+  let opener = /(?:^#|&)pdfplus-(?:run|again)(?:&|$)/.test(location.hash || "");
+  // A Next run from a run's chat (src/run-panel.js; the request is in
+  // storage, R.AGAIN_KEY, not in Downloads).
+  let againOpener = /(?:^#|&)pdfplus-again(?:&|$)/.test(location.hash || "");
   async function check(opts) {
     const act = (!opts || opts.act !== false) && opener;
+    const again = againOpener;
+    againOpener = false;
     if (opener) {
       opener = false;
       try {
@@ -105,6 +110,9 @@
       }
     }
     if (!R) return;
+    if (again) return checkAgain(act);
+    // A Next run being set up here is not replaced by PDF+'s own request.
+    if (pending && pending.again) return;
     const s = hostSession();
     if (!s) return;
     let resp = null;
@@ -119,6 +127,53 @@
     if (pending) say(R.bannerText(pending), false);
     else if (ui && !ui.box.classList.contains("warn")) say("", false);
     if (pending && pending.workflowId && act) autoCreate(pending);
+  }
+
+  async function checkAgain(act) {
+    const got = await new Promise((resolve) => {
+      try {
+        chrome.storage.local.get(R.AGAIN_KEY, (r) => resolve((r || {})[R.AGAIN_KEY] || null));
+      } catch (e) {
+        resolve(null);
+      }
+    });
+    try {
+      chrome.storage.local.remove(R.AGAIN_KEY);
+    } catch (e) {
+      /* it ages out (R.AGAIN_MAX_AGE_MS) */
+    }
+    const res = R.checkAgain(got);
+    if (!res.ok) {
+      if (res.why !== "none") say("The Next run request had " + (res.why === "old" ? "expired" : "a problem") + " — press Next run in the run's chat again.", true);
+      return;
+    }
+    const req = res.request;
+    req.pasteText = "";
+    req.pasteNote = "";
+    if (req.paste) {
+      const t = await readClipboard();
+      if (t == null) req.pasteNote = " (The clipboard could not be read, so nothing will be pasted.)";
+      else if (!t.trim()) req.pasteNote = " (Nothing was copied, so nothing will be pasted.)";
+      else req.pasteText = t;
+    }
+    pending = req;
+    say(R.bannerText(req) + req.pasteNote, false);
+    if (act) autoCreate(req);
+  }
+
+  // What was copied, for Next run's paste. Read here, in the extension's own
+  // page (the clipboardRead permission), as soon as it has focus; null when
+  // it cannot be read.
+  async function readClipboard() {
+    for (let i = 0; i < 20; i++) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) return String((await navigator.clipboard.readText()) || "");
+      } catch (e) {
+        /* not focused yet: look again */
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return null;
   }
 
   // One Options page sets a request's run up, however many are open (a run's
@@ -181,7 +236,10 @@
     // Save and start held until the papers and the key are in, then pressed
     // for you where the banner's switch is on (CUMWorkflowForm holdForKey).
     const auto = await autoStartOn();
-    const held = !!(form && form.holdForKey && form.holdForKey({ auto }));
+    const held = !!(form && form.holdForKey && form.holdForKey({ auto, paste: req.pasteText || "" }));
+    // The host knows the folder by the request PDF+ wrote: for a Next run,
+    // the one its first run came from.
+    const hostId = req.hostId || req.id;
     const letGo = () => {
       if (held && form.releaseHold) form.releaseHold();
     };
@@ -193,9 +251,16 @@
     }
     try {
       say("Bringing " + req.folderName + "'s papers over from PDF+…", false);
-      const list = await s.ask({ action: "listRunFolder", id: req.id });
+      const list = await s.ask({ action: "listRunFolder", id: hostId });
       if (!list || !list.ok) {
-        const why = list && list.error === "gone" ? "gone" : list && list.error === "no such request" ? "taken" : "host";
+        const why =
+          list && list.error === "gone"
+            ? "gone"
+            : list && list.error === "no such request"
+            ? req.again
+              ? "forgotten"
+              : "taken"
+            : "host";
         letGo();
         say(R.failText(why, req) + (list && list.error && why === "host" ? " (" + list.error + ")" : ""), true);
         return { ok: false, why };
@@ -209,7 +274,7 @@
           const parts = [];
           let off = 0;
           for (;;) {
-            const r = await s.ask({ action: "readRunFile", id: req.id, rel: e.rel, offset: off });
+            const r = await s.ask({ action: "readRunFile", id: hostId, rel: e.rel, offset: off });
             if (!r || !r.ok) throw new Error((r && r.error) || "a file could not be read");
             const bytes = bytesOf(r.data);
             parts.push(bytes);
@@ -233,22 +298,33 @@
         say(R.failText(res.why, req), true);
         return res;
       }
-      try {
-        await s.ask({ action: "clearRunRequest", id: req.id }, 10000);
-      } catch (e) {
-        /* it ages out on its own (R.MAX_AGE_MS) */
+      // PDF+'s request file is cleared once taken; a Next run's lives only in
+      // storage, gone already, and PDF+'s current request (some other case,
+      // perhaps) is left alone.
+      if (!req.again) {
+        try {
+          await s.ask({ action: "clearRunRequest", id: req.id }, 10000);
+        } catch (e) {
+          /* it ages out on its own (R.MAX_AGE_MS) */
+        }
       }
       pending = null;
+      const pasting = held && (req.pasteText || "").trim();
       say(
-        "PDF+'s papers for " + (req.caseName || req.folderName) + " went to the run through Choose folder…'s checks — " +
+        (req.again ? req.folderName + "'s papers, read afresh," : "PDF+'s papers for " + (req.caseName || req.folderName)) +
+          " went to the run through Choose folder…'s checks — " +
           "see what was taken just above its documents. " +
           (!held
             ? req.workflowId
               ? "Look it over and press Save and start this run."
               : "Choose its workflow steps and start it as usual."
             : auto
-            ? "It starts on its own once the pseudonym key is attached (Save and start this run is held until then)."
-            : "Save and start this run is held until the pseudonym key is attached."),
+            ? "It starts on its own once the pseudonym key is attached" +
+              (pasting ? " and what you copied is pasted in" : "") +
+              " (Save and start this run is held until then)."
+            : "Save and start this run is held until the pseudonym key is attached" +
+              (pasting ? " and what you copied is pasted in." : ".")) +
+          (req.pasteNote || ""),
         false
       );
       return res;
@@ -265,7 +341,7 @@
     const req = pending;
     pending = null;
     say("", false);
-    if (!req) return;
+    if (!req || req.again) return;
     const s = hostSession();
     if (!s) return;
     try {
@@ -322,5 +398,9 @@
     hasPending: () => !!pending,
     // The case's eCourt page, for the run's window (background.js cum-wf-run).
     pendingEcourtUrl: () => (pending && pending.ecourtUrl) || "",
+    // Where the run came from, kept on it for its chats' Next run (no path).
+    pendingOrigin: () => (pending && R ? R.originOf(pending) : null),
+    // A Next run's chat window, where its chats go when the case has none.
+    pendingHomeWindow: () => (pending && pending.again && typeof pending.windowId === "number" ? pending.windowId : null),
   };
 })();

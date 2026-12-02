@@ -555,8 +555,9 @@
         body,
         (wf.docs || []).map((d) => d.name)
       );
-      addFiles([new File([body], name, { type: "text/plain" })]);
+      const added = addFiles([new File([body], name, { type: "text/plain" })]);
       flash("Added " + name);
+      return added;
     }
 
     el.addEventListener("paste", (e) => {
@@ -1610,7 +1611,21 @@
     // that the editor would have made a document of.
     el.addEventListener("cum-wf-paste-doc", (e) => {
       if (el.hidden || !wf || (ui.docsRow && ui.docsRow.hidden)) return;
-      pasteAsDocument(e.detail && e.detail.text);
+      const added = pasteAsDocument(e.detail && e.detail.text);
+      // Next run's copied text landing (pasteCopied): the run goes on once
+      // it is in.
+      const h = pdfplusHold;
+      if (h && (h.pasteState === "waiting" || h.pasteState === "refused")) {
+        h.pasteState = "landing";
+        Promise.resolve(added)
+          .catch(() => {})
+          .then(() => {
+            if (pdfplusHold !== h) return;
+            h.pasteState = "done";
+            syncSaveHold();
+            maybeProceed();
+          });
+      }
     });
 
     // The popup's stored key library — read fresh each open, so a key loaded a
@@ -1695,13 +1710,51 @@
     }
     function syncSaveHold() {
       if (!pdfplusHold) return;
-      const wait = pdfplusHold.docsPending || !keyAttached();
+      const h = pdfplusHold;
+      // A paste the guard refused leaves Save to you (the notice says why);
+      // one still going in holds it.
+      const pasting = h.pasteState === "waiting" || h.pasteState === "landing";
+      const wait = h.docsPending || !keyAttached() || pasting;
       ui.save.disabled = wait;
       ui.save.title = !wait
-        ? ""
-        : pdfplusHold.docsPending
+        ? h.pasteState === "refused"
+          ? "What you copied was held by the paste check — paste it with the pseudonyms and the run goes on, or press this to start without it"
+          : ""
+        : h.docsPending
         ? "Waiting for PDF+'s papers to come over"
-        : "Waiting for the case's pseudonym key to be attached";
+        : !keyAttached()
+        ? "Waiting for the case's pseudonym key to be attached"
+        : "Pasting what you copied";
+    }
+    // Next run's copied text (the owner, 2026-12-02: "if there is any text
+    // copied, it would automatically be pasted in the successive run after
+    // the pseudonym key is uploaded before the run starts"): pasted onto the
+    // editor once the key is attached, as your own paste there would be — a
+    // document, through the same paste check (CUMPasteGuard), which reads it
+    // against the key just attached. The run starts only once it is in.
+    function pasteCopied(h) {
+      const G = root.CUMPasteGuard;
+      h.pasteState = "waiting";
+      syncSaveHold();
+      if (!G || !G.pasteOnto) {
+        h.pasteState = "failed";
+        h.auto = false;
+        flash("What you copied could not be pasted (the paste check did not load) — paste it yourself, then press Save and start this run.", true);
+        return maybeProceed();
+      }
+      G.pasteOnto(el, h.paste, (out) => {
+        if (pdfplusHold !== h) return;
+        if (out === "pasted" || h.pasteState !== "waiting") return; // the document's landing does the rest
+        if (out === "refused") {
+          h.pasteState = "refused";
+          flash("What you copied carries real names, so it was held: press Paste with the pseudonyms in the notice and the run goes on, or Save and start this run to go without it.", true);
+          return syncSaveHold();
+        }
+        h.pasteState = "failed";
+        h.auto = false;
+        flash("What you copied could not be pasted here — paste it yourself, then press Save and start this run.", true);
+        maybeProceed();
+      });
     }
     function releaseHold() {
       pdfplusHold = null;
@@ -1712,9 +1765,15 @@
     function maybeProceed() {
       const h = pdfplusHold;
       if (!h || h.docsPending || !keyAttached() || !wf) return;
+      if (h.pasteState === "todo") return pasteCopied(h);
+      if (h.pasteState === "waiting" || h.pasteState === "landing" || h.pasteState === "refused") return;
       releaseHold();
       if (!h.auto || !armed()) return;
-      flash("The pseudonym key is attached — starting the run, as Save and start this run would.");
+      flash(
+        h.pasteState === "done"
+          ? "The pseudonym key is attached and what you copied is in — starting the run, as Save and start this run would."
+          : "The pseudonym key is attached — starting the run, as Save and start this run would."
+      );
       ui.save.click();
     }
 
@@ -1954,7 +2013,8 @@
       // `auto` (src/pdfplus-run.js; see maybeProceed). Only a run being edited.
       holdForKey(o) {
         if (!editingRun) return false;
-        pdfplusHold = { auto: !!(o && o.auto), docsPending: true };
+        const paste = String((o && o.paste) || "");
+        pdfplusHold = { auto: !!(o && o.auto), docsPending: true, paste, pasteState: paste.trim() ? "todo" : "none" };
         syncSaveHold();
         return true;
       },

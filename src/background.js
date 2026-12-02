@@ -40,7 +40,9 @@ importScripts(
   // The Links button beside Ruling: which of a ruling's hrefs may open a tab.
   "tentative.js",
   // The runs as PDF+'s Home shows them (see "PDF+'s Home: the runs").
-  "pdfplusstatus.js"
+  "pdfplusstatus.js",
+  // A run's PDF+ origin and the Next run button's request (src/pdfplus-run.js).
+  "pdfplusrun.js"
 );
 
 const CFG_KEY = "cum_autocontinue";
@@ -2581,8 +2583,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // else a window of its own at its first step (newWindow).
       if (msg.pdfplus && typeof msg.pdfplus === "object") {
         const caseUrl = W.caseWindowUrl(msg.pdfplus.ecourtUrl || "") || null;
-        run = Object.assign({}, run, { newWindow: true, caseWindowUrl: caseUrl });
+        // Where it came from (the request's id and the case, never the
+        // folder's path), so its chats can offer Next run on the same folder.
+        const RQ = self.CUMPdfPlusRun;
+        const origin = RQ && msg.pdfplus.origin ? RQ.originOf(msg.pdfplus.origin) : null;
+        run = Object.assign({}, run, { newWindow: true, caseWindowUrl: caseUrl }, origin ? { pdfplusOrigin: origin } : {});
         let home = caseUrl ? await caseEcourtWindow(caseUrl) : null;
+        // A Next run: the window of the chat it was asked from.
+        if (home == null && typeof msg.pdfplus.homeWindow === "number") {
+          try {
+            const w = await chrome.windows.get(msg.pdfplus.homeWindow);
+            if (w && w.type === "normal") home = w.id;
+          } catch (e) {
+            /* closed since */
+          }
+        }
         if (home == null && sender && sender.tab && typeof sender.tab.windowId === "number") {
           const base = chrome.runtime.getURL("src/options.html");
           const inIt = await tabsInWindow(sender.tab.windowId);
@@ -2835,6 +2850,49 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // (W.caseEcourtTab), else the page opens as a new tab beside the chat. A
   // window holding eCourt is shared from then on (inCaseWindow), so Close
   // window leaves it, as it does an eCourt page E-Court Suite moved in.
+  // Next run, in a run's chat (src/run-panel.js): the workflows to pick from
+  // (names and ids only), and then the run itself, set up as PDF+'s Claude
+  // button sets one up — Options on Workflows in a window of its own, which
+  // finds the request in storage (src/pdfplus-run.js, "&pdfplus-again").
+  if (msg && msg.type === "cum-wf-names") {
+    (async () => {
+      const list = (await get(WORKFLOWS_KEY))[WORKFLOWS_KEY] || [];
+      return { ok: true, workflows: list.filter((w) => w && w.id).map((w) => ({ id: w.id, name: String(w.name || "Workflow") })) };
+    })()
+      .then(sendResponse)
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === "cum-pdfplus-again" && msg.runId && msg.workflowId) {
+    (async () => {
+      const RQ = self.CUMPdfPlusRun;
+      if (!RQ) return { ok: false, error: "this extension's PDF+ module did not load" };
+      const run = await readRun(msg.runId);
+      if (!run) return { ok: false, error: "that run is gone" };
+      if (!RQ.originOf(run.pdfplusOrigin)) return { ok: false, error: RQ.failText("noorigin") };
+      const wf = W.getWorkflow((await get(WORKFLOWS_KEY))[WORKFLOWS_KEY] || [], msg.workflowId);
+      if (!wf) return { ok: false, error: "that workflow is gone" };
+      const from = sender && sender.tab;
+      const req = RQ.againRequest(run.pdfplusOrigin, wf, {
+        id: crypto.randomUUID(),
+        now: Date.now(),
+        paste: !!msg.paste,
+        windowId: from && typeof from.windowId === "number" ? from.windowId : null,
+      });
+      if (!req) return { ok: false, error: "the request could not be made" };
+      await chrome.storage.local.set({ [RQ.AGAIN_KEY]: req });
+      const url = chrome.runtime.getURL("src/options.html") + "#workflows&pdfplus-again";
+      try {
+        await chrome.windows.create({ url, focused: true, state: "maximized" });
+      } catch (e) {
+        await chrome.windows.create({ url, focused: true });
+      }
+      return { ok: true };
+    })()
+      .then(sendResponse)
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
   if (msg && msg.type === "cum-open-ecourt" && msg.runId) {
     (async () => {
       const run = await readRun(msg.runId);

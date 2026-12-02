@@ -97,3 +97,33 @@ test("the case's eCourt page rides the request, and only an eCourt link", () => 
   assert.strictEqual(R.checkRequest(Object.assign({}, good, { ecourtUrl: "https://example.com/ecourt/x" }), NOW).request.ecourtUrl, "");
   assert.strictEqual(R.checkRequest(good, NOW).request.ecourtUrl, "");
 });
+
+test("a run's origin: the request's id and the case, never the path", () => {
+  const R2 = require("../src/pdfplusrun.js");
+  const o = R2.originOf({ id: "req-1", folderName: "Doe v Roe 24STCV00001", folderPath: "C:\\Cases\\Doe", caseName: " Doe   v Roe ", hearingDate: "2026-12-10", ecourtUrl: "https://civil.lacourt.org/ecourt/ecms/case?id=1" });
+  assert.strictEqual(o.reqId, "req-1");
+  assert.strictEqual(o.caseName, "Doe v Roe");
+  assert.ok(!("folderPath" in o));
+  assert.strictEqual(R2.originOf({ id: "x", folderName: "a/b" }), null, "a folder name with a slash");
+  assert.strictEqual(R2.originOf({ id: "bad id!", folderName: "Doe" }), null);
+  assert.strictEqual(R2.originOf({ id: "x", folderName: "Doe", ecourtUrl: "https://evil.example/" }).ecourtUrl, "");
+  // An again request's origin is the ORIGINAL request's, not its own id.
+  assert.strictEqual(R2.originOf({ id: "again-9", hostId: "req-1", folderName: "Doe" }).reqId, "req-1");
+});
+
+test("Next run: the again request, checked and aged", () => {
+  const R2 = require("../src/pdfplusrun.js");
+  const o = R2.originOf({ id: "req-1", folderName: "Doe v Roe 24STCV00001", caseNumber: "24STCV00001" });
+  const a = R2.againRequest(o, { id: "wf1", name: "Bench  memo" }, { id: "g1", now: 1000, paste: true, windowId: 7 });
+  assert.deepStrictEqual([a.again, a.hostId, a.workflowId, a.workflowName, a.paste, a.windowId], [true, "req-1", "wf1", "Bench memo", true, 7]);
+  const c = R2.checkAgain(a, 1000 + 60000);
+  assert.ok(c.ok);
+  assert.deepStrictEqual([c.request.hostId, c.request.folderPath, c.request.id], ["req-1", "", "g1"]);
+  assert.strictEqual(R2.checkAgain(a, 1000 + R2.AGAIN_MAX_AGE_MS + 1).why, "old");
+  assert.strictEqual(R2.checkAgain(Object.assign({}, a, { workflowId: "" }), 1000).why, "bad");
+  assert.strictEqual(R2.checkAgain(null).why, "none");
+  assert.strictEqual(R2.againRequest(null, { id: "wf1" }, { id: "g1" }), null, "no origin");
+  assert.strictEqual(R2.againRequest(o, { id: "" }, { id: "g1" }), null, "no workflow");
+  assert.match(R2.bannerText(c.request), /^Next run for .*read afresh.*pasted in once the pseudonym key is attached\.$/);
+  assert.match(R2.failText("forgotten", c.request), /does not know Doe v Roe 24STCV00001/);
+});

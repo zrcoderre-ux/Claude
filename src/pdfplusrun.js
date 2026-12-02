@@ -130,11 +130,104 @@
     const num = req.caseNumber && who.indexOf(req.caseNumber) === -1 ? " (" + req.caseNumber + ")" : "";
     const when = req.hearingDate ? ", hearing " + dayText(req.hearingDate) : "";
     const what = req.motion ? " · " + req.motion : "";
+    if (req.again)
+      return "Next run for " + who + num + when + what + ": setting up " + (req.workflowName || "the workflow chosen") +
+        " — its papers come from " + req.folderName + " again, read afresh (anything added since included), through the same checks as Choose folder…." +
+        (req.paste ? " What you had copied is pasted in once the pseudonym key is attached." : "");
     if (req.workflowId)
       return "From PDF+: " + who + num + when + what + ". Setting up a run of " + (req.workflowName || "the workflow chosen") +
         " — its papers come from " + req.folderName + ", through the same checks as Choose folder….";
     return "From PDF+: " + who + num + when + what + ". Press Create run on the workflow to use — its papers come from " +
       req.folderName + ", through the same checks as Choose folder….";
+  }
+
+  // ---- a successive run of the same case, started from its chat -------------
+  //
+  // The owner (2026-12-02): "add a button in claude where the case
+  // corresponds with a PDF+ case. Much like the ecourt button … a claude run
+  // button. This way, I can do a successive claude run of the same case
+  // without having to go back to PDF+" … "it is important that the source of
+  // the documents uploaded are still from the PDF+ identified Text folder,
+  // just as they are from a PDF+ run. That way, any additional documents I
+  // have added to the folder will be included on the successive run."
+  //
+  // A run made from a PDF+ request keeps where it came from (its ORIGIN: the
+  // request's id and the case's particulars, never the folder's path). Its
+  // chat's Next run button makes an AGAIN request from that origin, kept in
+  // storage (AGAIN_KEY) for the Options page the worker opens; that page
+  // treats it as PDF+'s own request, reading the folder through the native
+  // host by the ORIGINAL request's id (the host keeps the folders PDF+ named,
+  // by id), so the folder is read afresh and anything added since comes too.
+
+  const AGAIN_KEY = "cum_pdfplus_again";
+  const AGAIN_MAX_AGE_MS = 10 * 60 * 1000;
+  const ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
+
+  /** A run's PDF+ origin, checked, from a request or a stored origin; or null. */
+  function originOf(src) {
+    if (!src || typeof src !== "object") return null;
+    const reqId = str(src.hostId || src.reqId || src.id);
+    const folderName = str(src.folderName);
+    if (!ID_RE.test(reqId) || !folderName || /[\\/]/.test(folderName)) return null;
+    return {
+      reqId,
+      folderName,
+      caseNumber: str(src.caseNumber).trim().slice(0, 60),
+      caseName: str(src.caseName).replace(/\s+/g, " ").trim().slice(0, 200),
+      motion: str(src.motion).replace(/\s+/g, " ").trim().slice(0, 200),
+      hearingDate: ISO_RE.test(str(src.hearingDate)) ? str(src.hearingDate) : "",
+      ecourtUrl: /^https:\/\/civil\.lacourt\.org\/ecourt\//i.test(str(src.ecourtUrl)) ? str(src.ecourtUrl).slice(0, 2000) : "",
+    };
+  }
+
+  /**
+   * The request the Next run button leaves for Options: the origin's case,
+   * the workflow picked, whether to paste what was copied, and the chat's
+   * window (where the run's chats should go). null without an origin or a
+   * workflow.
+   */
+  function againRequest(origin, wf, opts) {
+    const o = originOf(origin);
+    const o2 = opts || {};
+    const wfId = str(wf && wf.id);
+    if (!o || !/^[A-Za-z0-9_-]{1,80}$/.test(wfId) || !ID_RE.test(str(o2.id))) return null;
+    return Object.assign({}, o, {
+      version: 1,
+      again: true,
+      id: str(o2.id),
+      hostId: o.reqId,
+      at: typeof o2.now === "number" ? o2.now : Date.now(),
+      workflowId: wfId,
+      workflowName: str(wf.name).replace(/\s+/g, " ").trim().slice(0, 120),
+      paste: !!o2.paste,
+      windowId: typeof o2.windowId === "number" ? o2.windowId : null,
+    });
+  }
+
+  /** The stored AGAIN request, checked: { ok, why, request } (why: none, old, bad). */
+  function checkAgain(req, now) {
+    if (!req || typeof req !== "object") return { ok: false, why: "none", request: null };
+    if (req.version !== 1 || req.again !== true || typeof req.at !== "number" || !ID_RE.test(str(req.id)))
+      return { ok: false, why: "bad", request: null };
+    if ((now == null ? Date.now() : now) - req.at > AGAIN_MAX_AGE_MS) return { ok: false, why: "old", request: null };
+    const o = originOf({ hostId: req.hostId, folderName: req.folderName, caseNumber: req.caseNumber, caseName: req.caseName,
+      motion: req.motion, hearingDate: req.hearingDate, ecourtUrl: req.ecourtUrl });
+    if (!o || !/^[A-Za-z0-9_-]{1,80}$/.test(str(req.workflowId))) return { ok: false, why: "bad", request: null };
+    return {
+      ok: true,
+      why: "",
+      request: Object.assign({}, o, {
+        again: true,
+        id: str(req.id),
+        hostId: o.reqId,
+        at: req.at,
+        folderPath: "",
+        workflowId: str(req.workflowId),
+        workflowName: str(req.workflowName).replace(/\s+/g, " ").trim().slice(0, 120),
+        paste: !!req.paste,
+        windowId: typeof req.windowId === "number" ? req.windowId : null,
+      }),
+    };
   }
 
   /** What to say where the papers could not be brought over. */
@@ -153,6 +246,10 @@
         return "Open a run first: PDF+'s papers go into a run as it is created.";
       case "taken":
         return "PDF+'s request for " + where + " is no longer waiting: another Options tab took it, or PDF+ sent a newer one. Nothing was added to this run; look in the runs list for the one that has the papers, or press the Claude button in PDF+ again.";
+      case "forgotten":
+        return "The E-Court host does not know " + where + " any more (a host from before Next run, or its record was cleared). Nothing was added; press the Claude button in PDF+ for this case once, and Next run works from its chats after that.";
+      case "noorigin":
+        return "This run was not set up from PDF+ (or was set up before Next run existed), so there is no case folder to read again. Start it from PDF+'s Claude button.";
       case "noworkflow":
         return "The workflow chosen in PDF+" + (req && req.workflowName ? " (" + req.workflowName + ")" : "") +
           " is not here any more. Press Create run on the workflow to use — " + where + "'s papers still come with it.";
@@ -161,7 +258,7 @@
     }
   }
 
-  const api = { MAX_AGE_MS, CHUNK, MARKER, checkRequest, safeRel, needsBytes, standIns, chunkOffsets, dayText, bannerText, failText };
+  const api = { MAX_AGE_MS, CHUNK, MARKER, AGAIN_KEY, AGAIN_MAX_AGE_MS, originOf, againRequest, checkAgain, checkRequest, safeRel, needsBytes, standIns, chunkOffsets, dayText, bannerText, failText };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.CUMPdfPlusRun = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

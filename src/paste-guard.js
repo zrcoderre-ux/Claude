@@ -479,4 +479,32 @@
     },
     true
   );
+
+  // A paste made FOR the operator — Next run's copied text, once the run's key
+  // is attached (src/workflowform.js) — judged exactly as their own paste onto
+  // the run editor would be, against a freshly read key library (the key was
+  // attached a moment ago). A synthetic paste event is never judged (above,
+  // isTrusted), so this is the only way in for one. cb("pasted" | "refused" |
+  // "none"): "refused" shows the usual notice, whose "Paste with the
+  // pseudonyms" lands the clean text as a document later.
+  window.CUMPasteGuard = {
+    pasteOnto(form, text, cb) {
+      const done = (v) => {
+        try {
+          if (cb) cb(v);
+        } catch (e) {
+          /* the caller's business */
+        }
+      };
+      const t = String(text || "");
+      const target = form && (form.querySelector(".cumwf-drop") || form);
+      const scope = t.trim() && target ? workflowScope(target, null) : null;
+      if (!scope || !scope.doc) return done("none");
+      readLibrary(() => {
+        if (judgeWorkflow(scope, null, t, 0) !== "pass") return done("refused");
+        land(scope, null, t);
+        done("pasted");
+      });
+    },
+  };
 })();

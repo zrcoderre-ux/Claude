@@ -25,6 +25,11 @@
   const ID = "cum-run";
   const BTN_ID = "cum-run-btn";
   const EC_ID = "cum-run-ecourt";
+  const AG_ID = "cum-run-again";
+  const AG_MENU_ID = "cum-run-again-menu";
+  // Next run's "paste what I copied" switch, remembered (absent: on — the
+  // owner asked for it, 2026-12-02).
+  const AG_PASTE_KEY = "cum_again_paste";
   const POS_KEY = "cum_run_pos";
   const OPEN_KEY = "cum_run_open";
   const SCAN_MS = 2000;
@@ -32,6 +37,8 @@
   let el = null;
   let btn = null;
   let ecBtn = null; // the case's eCourt page, on a run set up from PDF+
+  let agBtn = null; // Next run: a successive run of the same case, from its chat
+  let agMenu = null;
   let listEl = null;
   let titleEl = null;
   let open = false;
@@ -125,6 +132,32 @@
     ecBtn.innerHTML = `<span class="cum-run-ico">⚖</span><span class="cum-run-ectxt">eCourt</span>`;
     ecBtn.addEventListener("click", openEcourt);
 
+    // Next run: a successive run of the same case, without going back to
+    // PDF+ (the owner, 2026-12-02). Pick a workflow; its papers come from the
+    // case's folder again, read afresh through the E-Court host, exactly as
+    // PDF+'s Claude button brings them (src/pdfplus-run.js, "&pdfplus-again").
+    agBtn = document.createElement("button");
+    agBtn.id = AG_ID;
+    agBtn.type = "button";
+    agBtn.hidden = true;
+    agBtn.setAttribute("aria-haspopup", "true");
+    agBtn.innerHTML = `<span class="cum-run-ico">▶</span><span class="cum-run-agtxt">Next run</span>`;
+    agBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setAgainOpen(!(agMenu && !agMenu.hidden));
+    });
+    agMenu = document.createElement("div");
+    agMenu.id = AG_MENU_ID;
+    agMenu.hidden = true;
+    agMenu.addEventListener("click", (e) => e.stopPropagation());
+    // On the page itself, never in the tray: the tray is moved with a CSS
+    // translate (src/dodge-run.js), which would carry a fixed menu with it.
+    (document.body || document.documentElement).appendChild(agMenu);
+    document.addEventListener("click", () => setAgainOpen(false));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setAgainOpen(false);
+    });
+
     el = document.createElement("div");
     el.id = ID;
     el.hidden = true;
@@ -156,6 +189,10 @@
         ecBtn.classList.remove("cum-run-loose", "cum-run-docked");
         T.put("ecourt", ecBtn);
       }
+      if (agBtn) {
+        agBtn.classList.remove("cum-run-loose", "cum-run-docked");
+        T.put("again", agBtn);
+      }
       return;
     }
     const where = H ? H.place(btn) : "loose";
@@ -167,6 +204,11 @@
     if (ecBtn) {
       ecBtn.classList.toggle("cum-run-loose", where === "loose");
       ecBtn.classList.toggle("cum-run-docked", where === "docked");
+    }
+    if (agBtn && ecBtn && ecBtn.parentNode && ecBtn.nextSibling !== agBtn) ecBtn.parentNode.insertBefore(agBtn, ecBtn.nextSibling);
+    if (agBtn) {
+      agBtn.classList.toggle("cum-run-loose", where === "loose");
+      agBtn.classList.toggle("cum-run-docked", where === "docked");
     }
   }
 
@@ -200,6 +242,12 @@
       ecBtn.hidden = !has || !caseUrl();
       if (!ecBtn.classList.contains("cum-ec-bad"))
         ecBtn.title = "Open this case's eCourt page in this window (a tab here already showing it is brought forward)";
+    }
+    if (agBtn) {
+      agBtn.hidden = !has || !hasOrigin();
+      if (agBtn.hidden) setAgainOpen(false);
+      if (!agBtn.classList.contains("cum-ec-bad"))
+        agBtn.title = "Start the next run for this case — pick the workflow; its papers come from the case's folder again, anything added since included";
     }
     el.hidden = !open || !has;
     if (el.hidden) return;
@@ -236,6 +284,102 @@
         (s.prompt || "");
       row.addEventListener("click", () => goTo(s));
       listEl.appendChild(row);
+    }
+  }
+
+  // ---- Next run ----------------------------------------------------------
+  function hasOrigin() {
+    const o = run && run.pdfplusOrigin;
+    return !!(o && o.reqId && o.folderName);
+  }
+
+  function setAgainOpen(on) {
+    if (!agMenu) return;
+    if (!on) {
+      agMenu.hidden = true;
+      if (agBtn) agBtn.classList.remove("cum-run-on");
+      return;
+    }
+    if (!run || !hasOrigin()) return;
+    agMenu.hidden = false;
+    if (agBtn) agBtn.classList.add("cum-run-on");
+    placeAgainMenu();
+    fillAgainMenu();
+  }
+
+  // Under the button, its right edge with the button's, kept in the window.
+  function placeAgainMenu() {
+    if (!agBtn || !agMenu || agMenu.hidden) return;
+    const r = agBtn.getBoundingClientRect();
+    agMenu.style.top = Math.round(r.bottom + 6) + "px";
+    agMenu.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + "px";
+  }
+
+  async function fillAgainMenu() {
+    const o = run.pdfplusOrigin;
+    agMenu.innerHTML =
+      `<div class="cum-ag-head"></div>` +
+      `<div class="cum-ag-list"><div class="cum-ag-note">Loading your workflows…</div></div>` +
+      `<label class="cum-ag-paste"><input type="checkbox"> Paste what I've copied, once the key is attached</label>` +
+      `<div class="cum-ag-foot"></div>`;
+    agMenu.querySelector(".cum-ag-head").textContent = "Next run for " + (o.caseName || o.folderName);
+    agMenu.querySelector(".cum-ag-foot").textContent =
+      "Its papers come from " + o.folderName + " again, read afresh — anything added since is included.";
+    const box = agMenu.querySelector(".cum-ag-paste input");
+    const st = await storageGet(AG_PASTE_KEY);
+    box.checked = st[AG_PASTE_KEY] !== false;
+    box.addEventListener("change", () => storageSet({ [AG_PASTE_KEY]: box.checked }));
+    const list = agMenu.querySelector(".cum-ag-list");
+    let res = null;
+    try {
+      res = await new Promise((resolve) =>
+        chrome.runtime.sendMessage({ type: "cum-wf-names" }, (r) => {
+          void chrome.runtime.lastError;
+          resolve(r || null);
+        })
+      );
+    } catch (e) {
+      res = null;
+    }
+    list.innerHTML = "";
+    const wfs = (res && res.ok && res.workflows) || [];
+    if (!wfs.length) {
+      const n = document.createElement("div");
+      n.className = "cum-ag-note";
+      n.textContent = res && res.ok ? "No workflows yet — make one in Options." : "Couldn't read your workflows (reload this tab).";
+      list.appendChild(n);
+      return;
+    }
+    for (const w of wfs) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "cum-ag-item";
+      b.textContent = w.name;
+      b.addEventListener("click", () => startAgain(w, box.checked, b));
+      list.appendChild(b);
+    }
+  }
+
+  function startAgain(w, paste, item) {
+    if (!run) return;
+    const runId = run.id;
+    item.disabled = true;
+    item.textContent = "Opening " + w.name + "…";
+    try {
+      chrome.runtime.sendMessage({ type: "cum-pdfplus-again", runId, workflowId: w.id, paste: !!paste }, (res) => {
+        void chrome.runtime.lastError;
+        if (res && res.ok) return setAgainOpen(false);
+        item.disabled = false;
+        item.textContent = w.name;
+        const foot = agMenu && agMenu.querySelector(".cum-ag-foot");
+        if (foot) {
+          foot.textContent = (res && res.error) || "Couldn't start it (reload this tab).";
+          foot.classList.add("cum-ag-bad");
+        }
+      });
+    } catch (e) {
+      item.disabled = false;
+      item.textContent = w.name;
     }
   }
 

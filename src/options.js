@@ -683,7 +683,9 @@
         trigger: { type: "draft" },
         // A run for a case PDF+ asked for: its window is settled as it is made
         // (background.js), not left to the editor's box.
-        ...(PB && PB.hasPending() ? { pdfplus: { ecourtUrl: PB.pendingEcourtUrl() } } : {}),
+        ...(PB && PB.hasPending()
+          ? { pdfplus: { ecourtUrl: PB.pendingEcourtUrl(), origin: PB.pendingOrigin(), homeWindow: PB.pendingHomeWindow() } }
+          : {}),
       },
       (res) => {
         btn.disabled = false;
