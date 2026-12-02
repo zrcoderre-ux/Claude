@@ -67,3 +67,27 @@ test("a bad direction or nothing in the way", () => {
   assert.strictEqual(D.clearOffset(R(0, 0, 10, 10), [R(0, 0, 10, 10)], "sideways", 100), null);
   assert.deepStrictEqual(D.plan(R(0, 0, 10, 10), [], [{ dir: "up", limit: 0 }]), { dx: 0, dy: 0, dir: null });
 });
+
+test("the tray squeezes rather than leaving its row", () => {
+  // Built, icons only, folded: all pinned at the same right edge (900).
+  const boxes = [R(600, 8, 900, 40), R(760, 8, 900, 40), R(860, 8, 900, 40)];
+  const opts = { near: 320, edge: 8 };
+  // Clear where it is: as built, unmoved.
+  assert.deepStrictEqual(D.squeeze(boxes, [], opts), { level: 0, dx: 0, dy: 0, dir: null });
+  // Share under its right end: a short slide left, as built.
+  const a = D.squeeze(boxes, [R(870, 10, 920, 38)], opts);
+  assert.deepStrictEqual([a.level, a.dy, a.dir], [0, 0, "left"]);
+  assert.strictEqual(900 + a.dx, 870 - D.GAP);
+  // A wide title to the left leaves no room as built within reach: icons only.
+  const title = R(300, 8, 590, 40);
+  const share = R(800, 10, 900, 38);
+  const b = D.squeeze(boxes, [title, share], opts);
+  assert.deepStrictEqual([b.level, b.dy], [1, 0]);
+  assert.strictEqual(900 + b.dx, 800 - D.GAP);
+  // Nothing fits anywhere: folded, unmoved, never down.
+  const wall = R(0, 8, 1000, 40);
+  assert.deepStrictEqual(D.squeeze(boxes, [wall], opts), { level: 2, dx: 0, dy: 0, dir: null, blocked: true });
+  // Only far away is clear for the built tray, but icons fit close by: icons.
+  const c = D.squeeze(boxes, [R(500, 8, 760, 40), R(840, 10, 900, 38)], opts);
+  assert.strictEqual(c.level, 2, "the folded button fits between them, nearer");
+});

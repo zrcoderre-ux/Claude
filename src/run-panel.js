@@ -122,7 +122,7 @@
     ecBtn.id = EC_ID;
     ecBtn.type = "button";
     ecBtn.hidden = true;
-    ecBtn.innerHTML = `<span class="cum-run-ico">⚖</span><span>eCourt</span>`;
+    ecBtn.innerHTML = `<span class="cum-run-ico">⚖</span><span class="cum-run-ectxt">eCourt</span>`;
     ecBtn.addEventListener("click", openEcourt);
 
     el = document.createElement("div");

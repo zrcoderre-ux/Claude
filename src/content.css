@@ -997,6 +997,36 @@ html.cum-ctx-reading [data-base-ui-popup-backdrop] {
   gap: 8px;
 }
 .cum-tray-slot > * { pointer-events: auto; }
+/* Squeezed to stay on its row (src/tray.js, src/dodge-run.js). Icons only: */
+#cum-tray.cum-tray-compact,
+#cum-tray.cum-tray-compact .cum-tray-slot { gap: 4px; }
+#cum-tray.cum-tray-compact .cum-tray-slot > button { padding-left: 7px; padding-right: 7px; }
+#cum-tray.cum-tray-compact :is(.cum-save-txt, .cum-key-txt, .cum-upf-txt, .cum-folder-txt, .cum-fakes-txt, .cum-run-ectxt) {
+  display: none;
+}
+/* Folded to one "⋯" button; pressed, the rest open as a list under it. */
+#cum-tray-more {
+  display: none;
+  padding: 3px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+#cum-tray.cum-tray-collapsed #cum-tray-more { display: inline-flex; }
+#cum-tray.cum-tray-collapsed:not(.cum-tray-open) .cum-tray-slot:not([data-slot="more"]):not(.cum-tray-busy) {
+  display: none;
+}
+#cum-tray.cum-tray-collapsed.cum-tray-open {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+#cum-tray.cum-tray-collapsed.cum-tray-open .cum-tray-slot[data-slot="more"] { order: -1; }
+#cum-tray.cum-tray-collapsed.cum-tray-open .cum-tray-slot:not(:has(> :not([hidden]))) { display: none; }
 /* Under one of claude.ai's menus, listboxes or modals (src/dodge-run.js):
    out of the way until it closes. */
 .cum-dodge-hidden { visibility: hidden !important; }
@@ -1199,6 +1229,7 @@ html.cum-ctx-reading [data-base-ui-popup-backdrop] {
   #cum-toc-btn.cum-toc-on { background: rgba(224, 135, 101, 0.2); }
   #cum-toc-btn.cum-toc-corner { background: #2a2a28; color: #f0efea; }
   .cum-tray-slot > button { background: #2a2a28; color: #f0efea; }
+  #cum-tray-more { border-color: rgba(255, 255, 255, 0.2); }
   .cum-toc-count, .cum-toc-title { color: #a5a29a; }
   .cum-toc-head { border-bottom-color: rgba(255, 255, 255, 0.1); }
   .cum-toc-close { color: #a5a29a; }

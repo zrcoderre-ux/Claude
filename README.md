@@ -4240,13 +4240,18 @@ asks the page what of claude.ai's is under it, and if a control is, it moves —
 as a whole, with the CSS `translate` property, so nothing that otherwise places
 it changes — just far enough to clear all of them, plus a small gap:
 
-- **The tray** slides further left along the header, past the native controls
-  under it (a wide chat title included), as far as the window's left edge. It
-  drops below the header only when no spot to the left is clear, and goes back
-  left the moment one is.
+- **The tray** never leaves its row over the header — it never drops onto the
+  conversation. It slides left past the native controls under it, and where a
+  short slide is not enough it **squeezes**: first to icons only (the words
+  Save, Key, Files, Folder, eCourt dropped; hover still names each), then
+  **folded to one "⋯" button**. Press "⋯" and the buttons open as a list under
+  it; a click elsewhere, Esc, or a button that has done its work closes it. A
+  button whose panel is open stays out beside "⋯". Only when nothing fits
+  nearby does it slide further, up to the window's left edge. The moment its
+  own spot is clear again it goes back to its full size there.
 - **The meter** goes up, over the composer's send row.
 - **The workflow pill** goes up, or right of the left sidebar's account button.
-- **A loose fallback** at the top goes sideways first, as the tray does; one at
+- **A loose fallback** at the top goes only sideways, as the tray does; one at
   the bottom goes up first.
 
 A spot that was found stays while it is still clear, so a conversation scrolling

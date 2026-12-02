@@ -97,6 +97,33 @@
   }
 
   /**
+   * The tray's choice, which never leaves its row: `boxes` is its box at each
+   * squeeze level (0 as built, then smaller ones, all pinned at the same right
+   * edge), and it slides LEFT only. First the least-squeezed level that clears
+   * within `near` px; then the least-squeezed that clears anywhere up to the
+   * window's left edge (less `edge`); none: the most-squeezed level, unmoved.
+   * -> { level, dx, dy: 0, dir[, blocked] }.
+   */
+  function squeeze(boxes, obstacles, opts) {
+    const o = opts || {};
+    const near = Math.max(0, num(o.near != null ? o.near : 320));
+    const edge = Math.max(0, num(o.edge != null ? o.edge : 8));
+    const list = (boxes || []).map((b) => (b ? rect(b) : null));
+    for (const pass of ["near", "far"]) {
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        if (!b) continue;
+        const room = Math.max(0, b.left - edge);
+        const limit = pass === "near" ? Math.min(near, room) : room;
+        const d = clearOffset(b, obstacles, "left", limit);
+        if (d == null) continue;
+        return { level: i, dx: d ? -d : 0, dy: 0, dir: d ? "left" : null };
+      }
+    }
+    return { level: Math.max(0, list.length - 1), dx: 0, dy: 0, dir: null, blocked: true };
+  }
+
+  /**
    * The region an element may sweep through, for gathering the obstacles in
    * its way: its own box stretched along every direction it may move, by that
    * direction's limit, and kept to the window.
@@ -150,7 +177,7 @@
     return u;
   }
 
-  const api = { GAP, overlaps, clearOffset, plan, sweep, samplePoints, union };
+  const api = { GAP, overlaps, clearOffset, plan, squeeze, sweep, samplePoints, union };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.CUMDodge = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
