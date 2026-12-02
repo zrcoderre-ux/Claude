@@ -45,7 +45,7 @@
     { sel: "#cum-wfpill", prefs: (b, vw) => [{ dir: "up", limit: 90 }, { dir: "right", limit: vw * 0.5 }] },
     // The loose fallbacks, for when the tray or a row did not take them.
     {
-      sel: "#cum-key-btn, #cum-save-chat, #cum-toc-btn, #cum-run-btn, #cum-run-ecourt, #cum-folder, #cum-runmargin-tab",
+      sel: "#cum-key-btn, #cum-save-chat, #cum-toc-btn, #cum-run-btn, #cum-run-ecourt, #cum-run-again, #cum-folder, #cum-runmargin-tab",
       loose: true,
       prefs: corner,
     },

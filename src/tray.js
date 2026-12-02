@@ -34,7 +34,7 @@
   // or copy anything on a translated page, and Save is the one you reach for
   // after.
   // "more" is the overflow button the tray folds up to (squeeze level 2).
-  const ORDER = ["key", "save", "files", "toc", "ecourt", "run", "folder", "more"];
+  const ORDER = ["key", "save", "files", "toc", "ecourt", "again", "run", "folder", "more"];
   const TICK_MS = 1000;
 
   // Squeezing, so the tray stays on its row rather than dropping over the

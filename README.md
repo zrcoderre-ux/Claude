@@ -1519,6 +1519,41 @@ pick (`src/pdfplusrun.js`). Nothing changes when you use Options without PDF+:
 no banner, no difference. **Dismiss** lets PDF+'s request go; an unused one
 ages out after two hours.
 
+### Next run: a successive run from the chat
+
+Every chat of a run set up from PDF+ carries a **Next run** button beside
+**eCourt**. Press it and pick the workflow from the menu. Options opens in a
+window of its own and sets the run up exactly as PDF+'s Claude menu does, with
+the same hearing date. Its papers come from **the same case folder, read
+afresh** — its `Text Files` as they are now, anything you added since
+included — through the same door and every check of Choose folder…. The new
+run's chats open in the case's window (its eCourt page's, else the chat's).
+
+**What you copied goes in too.** With the menu's **Paste what I've copied,
+once the key is attached** ticked (on unless you untick it; remembered), Options
+reads the clipboard when it opens. Once the folder's papers are in and the
+case's pseudonym key is attached, it pastes that text onto the run's editor as
+your own paste there would go: a document named from its first line, judged by
+the same paste check against the key just attached. Only then does Save and
+start this run go (by itself, under the banner's **Start once the key is
+attached**). Text carrying one of the key's real names is held, with the usual
+notice: **Paste with the pseudonyms** puts in the faked text and the run goes
+on; or press Save and start this run yourself to go without it. Nothing copied,
+or a clipboard that cannot be read, is said in the banner, and the run goes
+without a paste.
+
+**How it knows the folder.** A run made from PDF+'s request keeps where it
+came from (`pdfplusOrigin`: the request's id and the case, never the folder's
+path). Next run leaves a request in this extension's storage
+(`cum_pdfplus_again`, ten minutes) for the Options window it opens
+(`#workflows&pdfplus-again`), which reads the folder through the E-Court
+host by that ORIGINAL request's id. The host keeps the folders PDF+'s requests
+named (E-Court Suite 3.49.48 and later), so it serves the folder even after
+PDF+'s request is gone, and still never takes a path from this extension. A
+run made before this, or a host older than that, cannot: the banner says to
+press PDF+'s Claude button for the case once, and Next run works from its chats
+after that. Next run never touches PDF+'s own pending request.
+
 **How it gets there.** Chrome will not let an extension open a folder by its
 path, but PDF+ knows where the folder is. It leaves `Claude Run Request.json`
 in your Downloads (the case, the date, the folder and its path) and opens
@@ -2241,6 +2276,8 @@ level:
   (`cum-open-ecourt`, `W.caseEcourtTab`). The page comes from the run's own
   record (`caseWindowUrl`), so a run PDF+ gave no eCourt link, or one not set
   up from PDF+, shows no button.
+  Beside it, **Next run** starts the case's next run without going back to
+  PDF+ — see "Next run: a successive run from the chat" below.
 - **Conversations.** A run addresses chats by URL, so even the same conversation
   open twice can't confuse it.
 - **Signals.** The response-stream and clipboard hooks are page-scoped — a turn
