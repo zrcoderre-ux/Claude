@@ -31,16 +31,18 @@
     '[role="menu"], [role="listbox"], [role="tooltip"], [data-radix-popper-content-wrapper], ' +
     '[role="dialog"][aria-modal="true"], [role="alertdialog"]';
 
-  // What moves, and which ways. The tray first slides further left along the
-  // header (past Share, the chat's menu), and drops below the header only when
-  // that would take it past the middle of the window. The corners move toward
-  // the middle of the window, upward first.
+  // What moves, and which ways. The tray slides further left along the header
+  // (past Share, the chat's menu, a wide chat title) as far as the window's
+  // left edge, and drops below the header only when no spot to the left is
+  // clear (the owner, December 2026: "the extension buttons drift down when
+  // they should drift left"). The bottom corners move up first; a loose
+  // button at the top moves sideways first, as the tray does.
   const TARGETS = [
     {
       sel: "#cum-tray",
       box: trayBox,
       prefs: (b, vw) => [
-        { dir: "left", limit: Math.max(0, b.left - vw * 0.3) },
+        { dir: "left", limit: Math.max(0, b.left - 8) },
         { dir: "down", limit: 140 },
       ],
     },
@@ -58,10 +60,9 @@
   function corner(b, vw, vh) {
     const top = (b.top + b.bottom) / 2 < vh / 2;
     const left = (b.left + b.right) / 2 < vw / 2;
-    return [
-      { dir: top ? "down" : "up", limit: 160 },
-      { dir: left ? "right" : "left", limit: vw * 0.4 },
-    ];
+    const vertical = { dir: top ? "down" : "up", limit: 160 };
+    const sideways = { dir: left ? "right" : "left", limit: top ? Math.max(0, left ? vw - b.right - 8 : b.left - 8) : vw * 0.4 };
+    return top ? [sideways, vertical] : [vertical, sideways];
   }
 
   // The tray's buttons, not its panels: a panel opened in line is meant to sit
@@ -128,12 +129,12 @@
     return { controls, popover };
   }
 
-  const moved = new WeakMap(); // element -> { dx, dy }
+  const moved = new WeakMap(); // element -> { dx, dy, dir }
 
-  function apply(el, dx, dy) {
+  function apply(el, dx, dy, dir) {
     const was = moved.get(el) || { dx: 0, dy: 0 };
     if (was.dx === dx && was.dy === dy) return;
-    moved.set(el, { dx, dy });
+    moved.set(el, { dx, dy, dir: dx || dy ? dir || null : null });
     el.style.translate = dx || dy ? `${dx}px ${dy}px` : "";
   }
 
@@ -168,11 +169,19 @@
 
     const home = was.dx || was.dy ? survey(base) : at;
     if (!home.controls.length) return apply(el, 0, 0); // its own place is clear
-    if ((was.dx || was.dy) && !at.controls.length) return; // the spot found still is
     const prefs = t.prefs(base, vw, vh);
+    // The spot found still is clear, and it was the first choice: it stays, so
+    // a page scrolling under it does not make it jump. A fallback spot (the
+    // tray dropped below the header) is looked at again every tick, so it
+    // goes back the first way the moment that way has room.
+    const first = prefs[0] && prefs[0].dir;
+    if ((was.dx || was.dy) && !at.controls.length && was.dir === first) return;
     const around = survey(D.sweep(base, prefs, { w: vw, h: vh }));
     const p = D.plan(base, around.controls, prefs);
-    apply(el, Math.round(p.dx), Math.round(p.dy));
+    // Nothing better than a fallback spot that is still clear: stay on it
+    // (the same way again, or no way at all).
+    if ((p.blocked || p.dir === was.dir) && (was.dx || was.dy) && !at.controls.length) return;
+    apply(el, Math.round(p.dx), Math.round(p.dy), p.dir);
   }
 
   function tick() {

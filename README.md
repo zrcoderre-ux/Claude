@@ -4228,14 +4228,17 @@ as a whole, with the CSS `translate` property, so nothing that otherwise places
 it changes — just far enough to clear all of them, plus a small gap:
 
 - **The tray** slides further left along the header, past the native controls
-  under it; where that would take it past the left third of the window (a wide
-  chat title in the way), it drops below the header instead.
+  under it (a wide chat title included), as far as the window's left edge. It
+  drops below the header only when no spot to the left is clear, and goes back
+  left the moment one is.
 - **The meter** goes up, over the composer's send row.
 - **The workflow pill** goes up, or right of the left sidebar's account button.
-- **A loose fallback** goes away from its edge, then toward the middle.
+- **A loose fallback** at the top goes sideways first, as the tray does; one at
+  the bottom goes up first.
 
 A spot that was found stays while it is still clear, so a conversation scrolling
-under it does not make it jump about, and each goes back the moment its own place
+under it does not make it jump about (a fallback spot is looked at again every
+second, so it gives way to the preferred direction once that has room), and each goes back the moment its own place
 is clear again. No direction clears within its limit: it stays put rather than
 guess at a half-way spot that would cover something else. A native **menu,
 listbox, tooltip or modal** over one is different — those open and close and
