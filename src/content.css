@@ -1517,9 +1517,9 @@ html.cum-ctx-reading [data-base-ui-popup-backdrop] {
 }
 
 /* ---- Copy ruling ---------------------------------------------------------
-   A second copy control, in claude.ai's action bar beside its own. Sized down
-   to sit in a row of icon buttons without shouting over them — it is the
-   narrower tool of the two, and shouldn't look like the main one. */
+   Ruling and Links, in a row of their own under the reply (claude.ai's action
+   bar shows only on hover, so they no longer go in it). Sized down so they
+   don't shout over the reply. */
 .cum-ruling-btn {
   display: inline-flex;
   align-items: center;
@@ -1540,7 +1540,7 @@ html.cum-ctx-reading [data-base-ui-popup-backdrop] {
 }
 
 .cum-ruling-btn:hover { background: rgba(0, 0, 0, 0.06); opacity: 1; }
-/* Under the reply, where no copy control of claude.ai's could be found. */
+/* Under the reply, always shown. */
 .cum-ruling-row { display: flex; margin: 4px 0 8px; }
 .cum-ruling-pair { display: inline-flex; align-items: center; gap: 4px; }
 .cum-ruling-btn:disabled { opacity: 0.55; cursor: default; }

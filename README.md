@@ -122,8 +122,8 @@ bottom-right corner of [claude.ai](https://claude.ai).
   added, while you are there to answer. A **Word document** is asked about the
   same way, at every one of those doors. See [A PDF asks before it
   uploads](#a-pdf-asks-before-it-uploads).
-- **Copy ruling** — a second copy button in claude.ai's own action bar, beside
-  the one that copies the whole reply. It copies **only the tentative ruling**:
+- **Copy ruling** — a second copy button, in a row of its own under the reply
+  (always shown, unlike claude.ai's hover-only action bar). It copies **only the tentative ruling**:
   NATURE OF PROCEEDINGS through the end of the CONCLUSION, without the note
   Claude wrote above it, the offer to revise underneath, or the horizontal rules
   between. See [Copying just the ruling](#copying-just-the-ruling).
@@ -2573,7 +2573,8 @@ everything on either side of it. What goes into a minute order is the ruling and
 nothing else, so copying the reply means pasting it somewhere and then deleting
 the bits around it, every time.
 
-**Ruling** sits in claude.ai's action bar beside its own Copy control and copies
+**Ruling** sits in a row of its own directly under the reply, with **Links**
+beside it, and copies
 the ruling alone: from **NATURE OF PROCEEDINGS** through the end of the
 **CONCLUSION**, with the rules themselves dropped — including any *inside* the
 ruling, since the point is text you can paste straight in. It copies the
@@ -2581,16 +2582,16 @@ ruling, since the point is text you can paste straight in. It copies the
 rather than as `**NATURE OF PROCEEDINGS**` — see [what lands on the
 clipboard](#what-lands-on-the-clipboard).
 
-**Where claude.ai's action bar can't be found, it goes under the reply.**
-After claude.ai merged Chat and Cowork, the button stopped appearing: it was
-only ever put *into* an action bar it could find, from replies found by a
-shorter list of markers than the rest of the extension uses. Replies are now
-found the one way `src/replycopy.js` writes down (the outermost element only,
-never a link or button wearing the reply font, `[data-is-streaming]` as the
-last resort), and a reply whose copy control hasn't turned up within a couple
-of seconds gets the button in a row of its own directly underneath it. Once
-placed, it stays where it is rather than hopping into the bar when the bar
-appears on hover (`T.rulingSpot`).
+**Always under the reply, never in claude.ai's action bar.** The buttons used
+to go into the action bar beside claude.ai's own Copy control, and under the
+reply only where no bar could be found. claude.ai now shows every reply's
+action bar only while the pointer is over that reply, the newest one's too, so
+buttons put in the bar were invisible until hovered, and the pair at the end of
+the chat looked missing (the owner, December 2026). Both pairs now go in a row
+of their own under the reply as soon as the ruling is finished, and stay there
+(`T.rulingSpot`). Replies are found the one way `src/replycopy.js` writes down
+(the outermost element only, never a link or button wearing the reply font,
+`[data-is-streaming]` as the last resort).
 
 It appears **only on a reply that has a ruling in it**, and not while one is
 still being written. A second copy control under every answer in every chat
@@ -2739,7 +2740,7 @@ find them:
 
 **A second Ruling button at the bottom of the chat.** When the newest reply
 is not the latest ruling (you kept talking after it), that newest reply gets a
-second **Ruling** button too, in its action bar or in a row under it. It copies
+second **Ruling** button too, with its own **Links**, in a row under it. It copies
 the **most recent** ruling higher up, exactly as that ruling's own button
 would. Only a reply that actually **holds** a ruling counts: a block that opens
 with NATURE OF PROCEEDINGS, or the all-caps heading sharing its line plus a
