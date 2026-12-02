@@ -178,8 +178,16 @@
   async function afterCreate(form) {
     if (!pending || !R) return { ok: false, why: "none" };
     const req = pending;
+    // Save and start held until the papers and the key are in, then pressed
+    // for you where the banner's switch is on (CUMWorkflowForm holdForKey).
+    const auto = await autoStartOn();
+    const held = !!(form && form.holdForKey && form.holdForKey({ auto }));
+    const letGo = () => {
+      if (held && form.releaseHold) form.releaseHold();
+    };
     const s = hostSession();
     if (!s) {
+      letGo();
       say(R.failText("host", req), true);
       return { ok: false, why: "host" };
     }
@@ -188,6 +196,7 @@
       const list = await s.ask({ action: "listRunFolder", id: req.id });
       if (!list || !list.ok) {
         const why = list && list.error === "gone" ? "gone" : list && list.error === "no such request" ? "taken" : "host";
+        letGo();
         say(R.failText(why, req) + (list && list.error && why === "host" ? " (" + list.error + ")" : ""), true);
         return { ok: false, why };
       }
@@ -220,6 +229,7 @@
       }
       const res = form.takeFromPdfPlus(files, { root: req.folderName, runDate: req.hearingDate, caseWindowUrl: req.ecourtUrl || "" });
       if (!res.ok) {
+        letGo();
         say(R.failText(res.why, req), true);
         return res;
       }
@@ -232,11 +242,18 @@
       say(
         "PDF+'s papers for " + (req.caseName || req.folderName) + " went to the run through Choose folder…'s checks — " +
           "see what was taken just above its documents. " +
-          (req.workflowId ? "Look it over and press Save and start this run." : "Choose its workflow steps and start it as usual."),
+          (!held
+            ? req.workflowId
+              ? "Look it over and press Save and start this run."
+              : "Choose its workflow steps and start it as usual."
+            : auto
+            ? "It starts on its own once the pseudonym key is attached (Save and start this run is held until then)."
+            : "Save and start this run is held until the pseudonym key is attached."),
         false
       );
       return res;
     } catch (e) {
+      letGo();
       say(R.failText("host", req) + " (" + ((e && e.message) || e) + ")", true);
       return { ok: false, why: "host" };
     } finally {
@@ -259,6 +276,20 @@
     s.close();
   }
 
+  // Start on its own once the key is attached (the owner, 2026-12-02). An
+  // automation that acts for you, so it has its own switch, on the banner;
+  // it ships ON at the owner's request. Absent means on.
+  const AUTO_KEY = "cum_pdfplus_autostart";
+  function autoStartOn() {
+    return new Promise((resolve) => {
+      try {
+        chrome.storage.local.get(AUTO_KEY, (r) => resolve(!r || r[AUTO_KEY] !== false));
+      } catch (e) {
+        resolve(true);
+      }
+    });
+  }
+
   /** Mount the banner above the Workflows toolbar (`anchor`), and look for a request. */
   function init(anchor, opts) {
     if (!anchor || !anchor.parentNode || !R) return;
@@ -266,10 +297,23 @@
     const box = document.createElement("div");
     box.className = "pdfplus-banner";
     box.hidden = true;
-    box.innerHTML = '<span class="pdfplus-text"></span><button type="button" class="pdfplus-dismiss">Dismiss</button>';
+    box.innerHTML =
+      '<span class="pdfplus-text"></span>' +
+      '<label class="pdfplus-auto" title="Once the case folder\'s papers are in and its pseudonym key is attached, press Save and start this run for me">' +
+      '<input type="checkbox"> Start once the key is attached</label>' +
+      '<button type="button" class="pdfplus-dismiss">Dismiss</button>';
     anchor.parentNode.insertBefore(box, anchor);
     ui = { box, text: box.querySelector(".pdfplus-text") };
     box.querySelector(".pdfplus-dismiss").addEventListener("click", dismiss);
+    const autoBox = box.querySelector(".pdfplus-auto input");
+    autoStartOn().then((on) => (autoBox.checked = on));
+    autoBox.addEventListener("change", () => {
+      try {
+        chrome.storage.local.set({ [AUTO_KEY]: autoBox.checked });
+      } catch (e) {
+        /* this page's choice only */
+      }
+    });
     check();
   }
 
