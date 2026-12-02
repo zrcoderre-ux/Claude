@@ -1029,7 +1029,6 @@
   // this could find, and the button simply never appeared — it goes in a row
   // of its own under the reply. T.rulingSpot makes the call.
   const placed = new WeakMap(); // reply → our button
-  const wantedSince = new WeakMap(); // reply → when it first wanted one
   // Every button this script drew — taken down on a page that offers none.
   function removeAll() {
     for (const el of document.querySelectorAll(".cum-ruling-row,." + PAIR_CLASS + ",." + CLASS)) el.remove();
@@ -1040,7 +1039,6 @@
       if (document.querySelector("." + CLASS)) removeAll();
       return;
     }
-    const now = Date.now();
     const msgs = Array.from(assistantMessages());
     for (const msgEl of msgs) {
       // Asked first because it is the cheap question, and because on most
@@ -1056,24 +1054,14 @@
         placed.delete(msgEl);
         mine = null;
       }
-      if (!wanted) wantedSince.delete(msgEl);
-      else if (!wantedSince.has(msgEl)) wantedSince.set(msgEl, now);
-      const bar = wanted && !mine ? RC.findCopyButton(msgEl) : null;
-      const spot = T.rulingSpot({
-        wanted,
-        placed: !!mine,
-        bar: !!(bar && bar.parentElement),
-        waitedMs: wanted ? now - wantedSince.get(msgEl) : 0,
-      });
+      // Always a row under the reply (T.rulingSpot): claude.ai's action bar
+      // shows only under the pointer, and a button in it went with it.
+      const spot = T.rulingSpot({ wanted, placed: !!mine });
       try {
         if (spot === "remove") {
           const row = mine.closest(".cum-ruling-row");
           (row || mine).remove();
           placed.delete(msgEl);
-        } else if (spot === "bar") {
-          const btn = build(msgEl);
-          bar.parentElement.insertBefore(btn, bar.nextSibling);
-          placed.set(msgEl, btn);
         } else if (spot === "below" && msgEl.parentElement) {
           const row = document.createElement("div");
           row.className = "cum-ruling-row";
@@ -1157,9 +1145,6 @@
 
   let latest = { conv: "", state: null, copy: null, copySig: "", api: null, apiAsked: "" };
   let extra = null; // { hostEl, btn }
-  const everPlaced = new Set(); // host signatures the button has been on
-  let extraHostEl = null;
-  let extraWantedSince = 0;
 
   function removeExtra() {
     if (!extra) return;
@@ -1385,7 +1370,6 @@
     if (latest.conv !== conv) {
       removeExtra();
       latest = { conv: conv, state: null, copy: null, copySig: "", api: null, apiAsked: "" };
-      everPlaced.clear();
     }
     const mounted = msgs.map((el) => {
       const busy = streaming(el);
@@ -1429,25 +1413,10 @@
     const host = pick.host !== -1 ? msgs[pick.host] : null;
     if (extra && (extra.hostEl !== host || !extra.btn.isConnected)) removeExtra();
     if (!host || extra) return;
-    if (extraHostEl !== host) {
-      extraHostEl = host;
-      extraWantedSince = Date.now();
-    }
-    const hostSig = mounted[pick.host].sig;
-    const bar = RC.findCopyButton(host);
-    const spot = T.rulingSpot({
-      wanted: true,
-      placed: false,
-      bar: !!(bar && bar.parentElement),
-      // Back on a reply it was already on (claude.ai re-drew it): no grace.
-      waitedMs: everPlaced.has(hostSig) ? T.BELOW_AFTER_MS : Date.now() - extraWantedSince,
-    });
+    // A row under the newest reply, as the reply's own (T.rulingSpot).
+    const spot = T.rulingSpot({ wanted: true, placed: false });
     try {
-      if (spot === "bar") {
-        const btn = build(null, true);
-        bar.parentElement.insertBefore(btn, bar.nextSibling);
-        extra = { hostEl: host, btn: btn };
-      } else if (spot === "below" && host.parentElement) {
+      if (spot === "below" && host.parentElement) {
         const row = document.createElement("div");
         row.className = "cum-ruling-row";
         const btn = build(null, true);
@@ -1455,7 +1424,6 @@
         host.parentElement.insertBefore(row, host.nextSibling);
         extra = { hostEl: host, btn: btn };
       }
-      if (extra) everPlaced.add(hostSig);
     } catch (e) {
       /* a page that won't take it is a button we simply don't offer */
     }

@@ -555,14 +555,10 @@ test("a heading sharing its line still starts the ruling where nothing starts wi
 
 // ---- where the button goes ------------------------------------------------
 
-test("rulingSpot: beside claude.ai's copy control when there is one", () => {
-  assert.equal(T.rulingSpot({ wanted: true, placed: false, bar: true, waitedMs: 0 }), "bar");
-});
-
-test("rulingSpot: under the reply once no copy control has turned up", () => {
-  assert.equal(T.rulingSpot({ wanted: true, bar: false, waitedMs: 0 }), "wait");
-  assert.equal(T.rulingSpot({ wanted: true, bar: false, waitedMs: T.BELOW_AFTER_MS - 1 }), "wait");
-  assert.equal(T.rulingSpot({ wanted: true, bar: false, waitedMs: T.BELOW_AFTER_MS }), "below");
+test("rulingSpot: always a row of its own under the reply, never the hover-only action bar", () => {
+  // claude.ai shows the bar only under the pointer, and a button in it went with it.
+  assert.equal(T.rulingSpot({ wanted: true, placed: false, bar: true, waitedMs: 0 }), "below");
+  assert.equal(T.rulingSpot({ wanted: true, bar: false, waitedMs: 0 }), "below", "at once, no grace");
 });
 
 test("rulingSpot: a placed button stays put, and goes when there's no ruling", () => {

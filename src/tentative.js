@@ -411,23 +411,23 @@
    *   bar       claude.ai's own copy control for this reply was found
    *   waitedMs  how long this reply has been wanted with no button
    *
-   * → "remove" | "keep" | "bar" | "below" | "wait"
+   * → "remove" | "keep" | "below"
    *
-   * Beside claude.ai's copy control where there is one. Where there isn't —
-   * the merged Chat/Cowork page draws its action bar differently, and a button
-   * that only ever went into a bar it could find simply never appeared — it
-   * goes in a row of its own under the reply, after a grace long enough for a
-   * bar that is merely slow (or hover-revealed on the newest reply) to turn up
-   * first. A button that is already placed stays where it is: hopping between
-   * the two spots as the bar comes and goes would be worse than either.
+   * Always in a row of its own under the reply, never in claude.ai's action
+   * bar (the owner, December 2026: "the Ruling and links buttons are missing
+   * at the end of the chat, and the ones appearing under the ruling are
+   * invisable unless I hover over them"). claude.ai now shows every reply's
+   * action bar only while the pointer is over the reply — the newest one's
+   * too — and a button put in the bar went with it. `bar` and `waitedMs` are
+   * no longer asked: the row is drawn as soon as the ruling is finished. A
+   * button that is already placed stays where it is.
    */
-  const BELOW_AFTER_MS = 2500;
+  const BELOW_AFTER_MS = 2500; // kept for callers; the row no longer waits
   function rulingSpot(o) {
     const s = o || {};
     if (!s.wanted) return s.placed ? "remove" : "keep";
     if (s.placed) return "keep";
-    if (s.bar) return "bar";
-    return (s.waitedMs || 0) >= BELOW_AFTER_MS ? "below" : "wait";
+    return "below";
   }
 
   /**
