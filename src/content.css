@@ -997,6 +997,9 @@ html.cum-ctx-reading [data-base-ui-popup-backdrop] {
   gap: 8px;
 }
 .cum-tray-slot > * { pointer-events: auto; }
+/* Under one of claude.ai's menus, listboxes or modals (src/dodge-run.js):
+   out of the way until it closes. */
+.cum-dodge-hidden { visibility: hidden !important; }
 /* The buttons ride over the page rather than in claude.ai's header now, so
    they carry their own ground. */
 .cum-tray-slot > button {

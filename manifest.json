@@ -87,6 +87,7 @@
         "src/cowork.js",
         "src/coderepo.js",
         "src/panelbar.js",
+        "src/dodge.js",
         "src/nag.js",
         "src/usagewarn.js",
         "src/autodl.js",
@@ -117,7 +118,8 @@
         "src/copy-ruling.js",
         "src/stamps.js",
         "src/incognito-watch.js",
-        "src/code-recents.js"
+        "src/code-recents.js",
+        "src/dodge-run.js"
       ],
       "css": [
         "src/content.css"

@@ -4210,6 +4210,38 @@ The payload is fetched **once and shared** (`src/conv.js`): the contents list
 wants the same thing, and two copies asking separately is two fetches of one
 conversation every few seconds.
 
+## Never on top of claude.ai's own buttons
+
+Everything this extension floats over the page — the tray beside the sidebar
+toggle, the meter in the bottom-right corner, the workflow pill in the
+bottom-left, and the loose fallbacks of the tray's buttons — sits at a fixed
+spot, and claude.ai puts its own controls in those same places at some widths
+and in some states: Share and the chat's menu beside Cowork's sidebar toggle
+(the tray anchors to the toggle, so it covered them), the account button at the
+foot of the left sidebar, the composer's send row in a narrow window. Fixed above
+the page, ours covered theirs.
+
+So once a second (`src/dodge-run.js`; the decisions in `src/dodge.js`), each one
+asks the page what of claude.ai's is under it, and if a control is, it moves —
+as a whole, with the CSS `translate` property, so nothing that otherwise places
+it changes — just far enough to clear all of them, plus a small gap:
+
+- **The tray** slides further left along the header, past the native controls
+  under it; where that would take it past the left third of the window (a wide
+  chat title in the way), it drops below the header instead.
+- **The meter** goes up, over the composer's send row.
+- **The workflow pill** goes up, or right of the left sidebar's account button.
+- **A loose fallback** goes away from its edge, then toward the middle.
+
+A spot that was found stays while it is still clear, so a conversation scrolling
+under it does not make it jump about, and each goes back the moment its own place
+is clear again. No direction clears within its limit: it stays put rather than
+guess at a half-way spot that would cover something else. A native **menu,
+listbox, tooltip or modal** over one is different — those open and close and
+must be usable while open — so there ours is hidden until it closes. Only what
+claude.ai shows counts: a control faded out until hovered (a reply's action bar)
+is not in the way, and neither is anything of ours.
+
 ## The header slot
 
 **Save** and the contents `☰` both belong in claude.ai's own header, in with the
@@ -4749,6 +4781,8 @@ src/mdexport.js        A conversation as Markdown (pure)
 src/headerslot.js      Finds the file/share cluster and puts our buttons in it
 src/panelbar.js        Tray, console and card geometry on claude.ai's page (pure)
 src/tray.js            The Save/Bookmark/Run tray, panels opening in line
+src/dodge.js           Moving a floating control clear of claude.ai's own (pure)
+src/dodge-run.js       Keeps the tray, meter and pills off claude.ai's buttons; hides them under its menus
 src/save-chat.js       The Save button in claude.ai's header
 src/upfiles.js         The files you uploaded: whose, where the bytes are, what's honest (pure)
 src/up-files.js        The Files button and panel — downloads them again
