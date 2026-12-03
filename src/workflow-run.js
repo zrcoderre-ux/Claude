@@ -82,6 +82,17 @@
       note: list.join("; "),
     };
   }
+  // What a step reports when its chat's recorded conversation is gone.
+  function goneResult(notes, chatName) {
+    const list = (notes || []).slice();
+    list.push("this chat's conversation was not found at its address");
+    return {
+      ok: false,
+      gone: true,
+      error: W.goneConversationError(chatName),
+      note: list.join("; "),
+    };
+  }
   // Frames on the page's own socket. Not a stream closing — a socket opens once
   // and stays open, so there is no such moment to have — but frames arriving is
   // a fact about the NETWORK, which is what makes it better than the text
@@ -1247,6 +1258,12 @@
     // nothing to wait for, and waiting anyway would cost every first step ten
     // seconds for nothing.
     await C.waitFor(C.findEditor, 20000);
+    // A chat that already has a conversation and finds a fresh composer at
+    // its address: the conversation was deleted (claude.ai sends a deleted
+    // one's address to /new). Sending here would open a new chat with none of
+    // this chat's work and record it as the run's — so the step stops, loudly.
+    if (msg.expectUrl && W.expectedConversationGone(msg.expectUrl, location.href))
+      return goneResult(notes, msg.chatName);
     // The conversation this tab was given the step in (the worker opened or
     // found it at the chat's recorded address), or none yet for a fresh chat.
     pinStep(location.href);
@@ -1272,7 +1289,10 @@
       // The same parser the wait loop will use, or the baseline and the poll
       // compare different readings of the same conversation: a Cowork session
       // parsed only at poll time would read its PREVIOUS reply as fresh.
-      const conv = await fetchConversation(priorUuid, 15000);
+      const detail = await fetchConversationDetail(priorUuid, 15000);
+      // The address still names it, but claude.ai answers that it is gone.
+      if (msg.expectUrl && W.conversationGone(detail)) return goneResult(notes, msg.chatName);
+      const conv = (detail && detail.data) || null;
       before.apiText = W.stripPlaceholders(
         /^cse_/.test(priorUuid) ? W.coworkReplyText(conv) : W.lastAssistantText(conv)
       );
@@ -1292,6 +1312,8 @@
       // Still where the step was given? A tab taken to another chat during
       // the upload would post this case's message into it; a fresh chat's
       // tab taken to an existing conversation, the same.
+      if (msg.expectUrl && W.expectedConversationGone(msg.expectUrl, location.href))
+        return goneResult(notes, msg.chatName);
       if (stepPin ? W.leftConversation(stepPin, location.href) : W.stepConversation(location.href))
         return movedResult(false, notes);
       const sent = await C.sendMessage({

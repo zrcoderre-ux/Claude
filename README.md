@@ -1561,6 +1561,15 @@ attached**). Text carrying one of the key's real names is held, with the usual
 notice: **Paste with the pseudonyms** puts in the faked text and the run goes
 on; or press Save and start this run yourself to go without it.
 
+**Each run of a case is numbered.** A case's runs are all named alike (the
+case folder and the hearing date), so their chats used to be titled alike: every
+run's A was "…: Drafting (A)", and nothing in the sidebar said which run's B
+answered which A. Now a run set up from PDF+ or by Next run counts the runs
+before it with the same case folder and hearing date, as a re-run does. Its
+chats are titled "…: Drafting (A) (Run 2)", "(Run 3)" and so on. The count
+starts from the highest earlier run, so deleting a run from the list never
+lets a number repeat (`W.caseRunCount`).
+
 **How it knows the folder.** A run made from PDF+'s request keeps where it
 came from (`pdfplusOrigin`: the request's id and the case, never the folder's
 path). Next run leaves a request in this extension's storage
@@ -2278,6 +2287,16 @@ is pinned to the conversation it was given, or the one its message landed in.
 
 Runs from before this change keep whatever they recorded. A chat may still show
 an older run's steps; that run's name in the panel says which matter it is.
+
+**A chat whose conversation was deleted stops the run.** If you delete one of a
+run's conversations from claude.ai's sidebar (its A, say) and keep the other,
+the next step for that chat used to land on a fresh composer and send there. The
+result was a new, untitled chat that took B's hand-off with none of A's draft,
+and the run recorded it as its A from then on. Now that step is not sent. The
+run stops with "“Drafting (A)”'s conversation is no longer on claude.ai
+(deleted?)". It knows because the chat's recorded address opens a fresh composer,
+or because claude.ai answers that the conversation is not found
+(`W.expectedConversationGone`, `W.conversationGone`). Re-run it with fresh chats.
 
 ### Running several at once
 

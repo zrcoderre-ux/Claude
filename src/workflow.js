@@ -1503,6 +1503,29 @@
     return ((run && run.rerunCount) || 0) + 1;
   }
 
+  // A case's successive runs (PDF+'s Claude button, then Next run from a
+  // chat) are each a new run named alike — the case folder and the hearing
+  // date — so every one's chats were titled alike too: three "…: Drafting
+  // (A)" in the sidebar and no telling which run's B answered which A (the
+  // owner, 2026-12-03). Numbered like a re-run instead: the run count of the
+  // highest earlier run of the same case folder and hearing, so the next is
+  // one more and a run deleted from the list never lets a number repeat.
+  // Answers the rerunCount the new run takes (0 for the first).
+  function caseRunCount(runs, origin, selfId) {
+    const o = origin || {};
+    const folder = trimmed(o.folderName).toLowerCase();
+    if (!folder) return 0;
+    const day = str(o.hearingDate);
+    let top = 0;
+    for (const r of runs || []) {
+      if (!r || r.id === selfId) continue;
+      const ro = r.pdfplusOrigin || {};
+      if (trimmed(ro.folderName).toLowerCase() !== folder || str(ro.hearingDate) !== day) continue;
+      top = Math.max(top, runNumber(r));
+    }
+    return top;
+  }
+
   function rerunName(name, generation) {
     const base = baseRunName(name);
     return base ? base + " (Run " + (generation + 1) + ")" : "";
@@ -2954,6 +2977,50 @@
     return stepConversation(href) !== pin;
   }
 
+  // A chat whose conversation the run already has (it recorded the address)
+  // must find that conversation when its next step comes. Deleted from
+  // claude.ai's sidebar — one run's A gone, its B kept (the owner,
+  // 2026-12-03: "I think it is confusing Various A#'s and B's for the same
+  // case over the steps … It's possible I mixed it up by deleteing an A of a
+  // certin number run but not the B") — the address lands on a fresh
+  // composer, and the step used to send there: a new chat named for nothing,
+  // taking B's hand-off with none of A's draft, recorded from then on as the
+  // run's A. Answers "gone" where the tab expected `expectHref`'s conversation
+  // and sits on a fresh composer (/new, the home page) instead, else "". A
+  // tab on some OTHER conversation is leftConversation's case, not this one.
+  function expectedConversationGone(expectHref, href) {
+    const want = stepConversation(expectHref);
+    if (!want) return "";
+    if (stepConversation(href)) return "";
+    let path = str(href);
+    try {
+      path = new URL(path).pathname;
+    } catch (e) {
+      /* a path already */
+    }
+    return /^\/(?:new\/?|cowork\/?|cowork\/new\/?)?$/i.test(path) ? "gone" : "";
+  }
+
+  // The conversation API's answer saying it no longer exists: no data, and
+  // every request for the conversation itself refused as not found (HTTP 404
+  // or 410). A timeout, a 403 or an organizations failure proves nothing.
+  function conversationGone(detail) {
+    const d = detail || {};
+    if (d.data) return false;
+    const asked = (d.tried || []).map(str).filter((t) => !/^\/api\/organizations\s/.test(t));
+    return asked.length > 0 && asked.every((t) => /\u2192 HTTP (?:404|410)\s*$/.test(t));
+  }
+
+  // What the step reports when its chat's conversation is gone.
+  function goneConversationError(chatName) {
+    const who = trimmed(chatName) ? "“" + trimmed(chatName) + "”" : "this chat";
+    return (
+      who + "'s conversation is no longer on claude.ai (deleted?) — the step was not sent: " +
+      "a new chat would have none of " + who + "'s earlier work. Re-run this run with fresh chats, " +
+      "or point " + who + " at a conversation that still exists"
+    );
+  }
+
   // Did a send settle on a conversation's own address (not the timeout's
   // fallback, which can be the page it started from)?
   function settledOnConversation(href) {
@@ -4185,6 +4252,9 @@
     conversationId,
     stepConversation,
     leftConversation,
+    expectedConversationGone,
+    conversationGone,
+    goneConversationError,
     settledOnConversation,
     looksLikeCompletionUrl,
     conversationIdFromApiUrl,
@@ -4217,6 +4287,7 @@
     isDraft,
     canRerun,
     runNumber,
+    caseRunCount,
     rerunDefaults,
     rerunSettings,
     rerunOf,
