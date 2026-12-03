@@ -127,3 +127,15 @@ test("Next run: the again request, checked and aged", () => {
   assert.match(R2.bannerText(c.request), /^Next run for .*read afresh.*pasted in once the pseudonym key is attached\.$/);
   assert.match(R2.failText("forgotten", c.request), /does not know Doe v Roe 24STCV00001/);
 });
+
+test("Next run carries the chat's ruling (the fakes) to paste", () => {
+  const R2 = require("../src/pdfplusrun.js");
+  const o = R2.originOf({ id: "req-1", folderName: "Doe v Roe 24STCV00001" });
+  const a = R2.againRequest(o, { id: "wf1", name: "Memo" }, { id: "g1", now: 5, paste: true, pasteText: "NATURE OF PROCEEDINGS: Demurrer." });
+  const c = R2.checkAgain(a, 6);
+  assert.strictEqual(c.request.pasteText, "NATURE OF PROCEEDINGS: Demurrer.");
+  assert.match(R2.bannerText(c.request), /ruling, as Claude wrote it \(the fakes\)/);
+  const none = R2.checkAgain(R2.againRequest(o, { id: "wf1" }, { id: "g2", now: 5, paste: true }), 6).request;
+  assert.strictEqual(none.pasteText, "");
+  assert.match(R2.bannerText(none), /What you had copied/);
+});

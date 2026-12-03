@@ -133,7 +133,11 @@
     if (req.again)
       return "Next run for " + who + num + when + what + ": setting up " + (req.workflowName || "the workflow chosen") +
         " — its papers come from " + req.folderName + " again, read afresh (anything added since included), through the same checks as Choose folder…." +
-        (req.paste ? " What you had copied is pasted in once the pseudonym key is attached." : "");
+        (req.pasteText
+          ? " The chat's ruling, as Claude wrote it (the fakes), is pasted in once the pseudonym key is attached."
+          : req.paste
+          ? " What you had copied is pasted in once the pseudonym key is attached."
+          : "");
     if (req.workflowId)
       return "From PDF+: " + who + num + when + what + ". Setting up a run of " + (req.workflowName || "the workflow chosen") +
         " — its papers come from " + req.folderName + ", through the same checks as Choose folder….";
@@ -200,9 +204,13 @@
       workflowId: wfId,
       workflowName: str(wf.name).replace(/\s+/g, " ").trim().slice(0, 120),
       paste: !!o2.paste,
+      // The chat's ruling as Claude wrote it (the fakes), when Next run found
+      // one: pasted instead of the clipboard.
+      pasteText: typeof o2.pasteText === "string" ? o2.pasteText.slice(0, PASTE_MAX) : "",
       windowId: typeof o2.windowId === "number" ? o2.windowId : null,
     });
   }
+  const PASTE_MAX = 500000;
 
   /** The stored AGAIN request, checked: { ok, why, request } (why: none, old, bad). */
   function checkAgain(req, now) {
@@ -225,6 +233,7 @@
         workflowId: str(req.workflowId),
         workflowName: str(req.workflowName).replace(/\s+/g, " ").trim().slice(0, 120),
         paste: !!req.paste,
+        pasteText: typeof req.pasteText === "string" ? req.pasteText.slice(0, PASTE_MAX) : "",
         windowId: typeof req.windowId === "number" ? req.windowId : null,
       }),
     };

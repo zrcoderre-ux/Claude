@@ -2877,6 +2877,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         id: crypto.randomUUID(),
         now: Date.now(),
         paste: !!msg.paste,
+        pasteText: msg.paste && typeof msg.pasteText === "string" ? msg.pasteText : "",
         windowId: from && typeof from.windowId === "number" ? from.windowId : null,
       });
       if (!req) return { ok: false, error: "the request could not be made" };

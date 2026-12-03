@@ -78,11 +78,13 @@ than inline in the wiring.
   `cum_pdfplus_autostart` on PDF+'s banner, `src/pdfplus-run.js`). Never for
   a run whose When is "Not yet".
   A fourth, also by the owner's request (December 2026): **Next run**'s
-  "Paste what I've copied, once the key is attached" ships ON — the copied
-  text is pasted onto the run editor after the key is attached and before the
-  run starts, through the paste check (`CUMPasteGuard.pasteOnto`; a synthetic
-  paste event is never judged, so never fake one). Its own switch in the Next
-  run menu (`cum_again_paste`).
+  "Paste this chat's ruling, with the fakes, once the key is attached" ships
+  ON — the chat's latest ruling as Claude wrote it (`rulingWithFakes` in
+  `src/copy-ruling.js`; never the real names the page may show), else the
+  clipboard, is pasted onto the run editor after the key is attached and
+  before the run starts, through the paste check (`CUMPasteGuard.pasteOnto`;
+  a synthetic paste event is never judged, so never fake one). Its own switch
+  in the Next run menu (`cum_again_paste`).
 - **No warning about the key READER, anywhere (standing instruction from the
   repo owner, September 2026).** A key or a master-key case made under an
   older `PARSE_VERSION` is re-read silently where its workbook was kept and
