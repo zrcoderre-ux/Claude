@@ -1035,3 +1035,18 @@ test("loanReturnFits: a page gives back only its own loan", () => {
   assert.equal(K.loanReturnFits({ tabId: 5 }, 6), false);
   assert.equal(K.loanReturnFits({}, 6), true);
 });
+
+test("sendWait: an enabled control is pressed at once", () => {
+  assert.equal(K.sendWait({ found: true, disabled: false, waitedMs: 0, ceilingMs: 30000 }), "press");
+});
+
+test("sendWait: a disabled control (an upload finishing) is waited on up to the ceiling", () => {
+  assert.equal(K.sendWait({ found: true, disabled: true, waitedMs: 10000, ceilingMs: 30000 }), "wait");
+  assert.equal(K.sendWait({ found: true, disabled: true, waitedMs: 30000, ceilingMs: 30000 }), "enter");
+});
+
+test("sendWait: no control found goes to Enter after a short look, not the ceiling", () => {
+  assert.equal(K.sendWait({ found: false, waitedMs: 0, ceilingMs: 30000 }), "wait");
+  assert.equal(K.sendWait({ found: false, waitedMs: K.NO_SEND_CONTROL_MS - 1, ceilingMs: 30000 }), "wait");
+  assert.equal(K.sendWait({ found: false, waitedMs: K.NO_SEND_CONTROL_MS, ceilingMs: 30000 }), "enter");
+});

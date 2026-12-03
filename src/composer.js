@@ -321,10 +321,40 @@
     return findSend();
   }
 
+  // The send step's wait, once the prompt is in: until a send control is
+  // enabled (claude.ai holds it disabled while an upload finishes), or, when
+  // none can be found at all, only briefly (CUMCowork.sendWait) — Enter sends
+  // just as well, and waiting out the whole ceiling on a control the finders
+  // don't recognise was where a run sat with its message typed and unsent.
+  // Answers { btn, plan: "press" | "enter", waitedMs }.
+  async function waitToSend(find, ceilingMs) {
+    const k = K();
+    const t0 = Date.now();
+    for (;;) {
+      let btn = null;
+      try {
+        btn = find();
+      } catch (e) {
+        btn = null;
+      }
+      const waitedMs = Date.now() - t0;
+      const ev = { found: !!btn, disabled: !!btn && sendDisabled(btn), waitedMs: waitedMs, ceilingMs: ceilingMs };
+      const plan = k && k.sendWait
+        ? k.sendWait(ev)
+        : ev.found && !ev.disabled
+        ? "press"
+        : waitedMs >= (ceilingMs || 15000)
+        ? "enter"
+        : "wait";
+      if (plan !== "wait") return { btn: btn, plan: plan, waitedMs: waitedMs };
+      await sleep(250);
+    }
+  }
+
   // After clicking, confirm the message actually went out: the composer clears,
   // the send control disables/disappears, or we navigate into a conversation.
-  async function confirmSent(editorTextBefore) {
-    for (let i = 0; i < 20; i++) {
+  async function confirmSent(editorTextBefore, tries) {
+    for (let i = 0; i < (tries || 20); i++) {
       await sleep(300);
       const btn = findSend();
       const ed = findEditor();
@@ -1483,10 +1513,18 @@
     if (why) return standDown(why);
 
     const before = ((editor && editor.textContent) || "").trim();
-    const send = await waitSendEnabled(15000);
-    if (send && !sendDisabled(send)) {
+    const w = await waitToSend(findSend, 15000);
+    const send = w.btn;
+    if (w.waitedMs >= 3000)
+      notes.push(
+        "the send waited " + Math.round(w.waitedMs / 1000) + "s after the prompt was in (" +
+          (!send ? "no send button found" : sendDisabled(send) ? "the send button stayed disabled" : "the send button was disabled until then") + ")"
+      );
+    if (w.plan === "press") {
       robustClick(send);
-      if (await confirmSent(before)) {
+      // A click that sent empties the editor at once; one that didn't leaves
+      // the prompt standing, and Enter on it is safe and is the next try.
+      if (await confirmSent(before, 8)) {
         return { ok: true, notes };
       }
     }
@@ -1535,6 +1573,7 @@
     robustClick,
     sendDisabled,
     waitSendEnabled,
+    waitToSend,
     confirmSent,
     insertPrompt,
     waitUploads,
