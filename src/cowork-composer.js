@@ -1016,8 +1016,8 @@
 
   // Watch for the message leaving, with Cowork's evidence — see
   // CUMCowork.sentEvidence for what counts and in what order of strength.
-  async function confirmSent(hadText, humanBefore, pathBefore, hadButton) {
-    for (let i = 0; i < 24; i++) {
+  async function confirmSent(hadText, humanBefore, pathBefore, hadButton, tries) {
+    for (let i = 0; i < (tries || 24); i++) {
       await sleep(400);
       const ed = C.findEditor();
       const btn = findSendControl(scopeOf());
@@ -1257,21 +1257,28 @@
         // claude.ai holds the control disabled until its uploads finish, which
         // is the upload gate Cowork's hidden traffic denies us — so this wait
         // is doing real work, not politeness.
-        let btn = null;
-        const untilEnabled = Date.now() + 30000;
-        while (Date.now() < untilEnabled) {
-          btn = findSendControl(scope);
-          if (btn && !C.sendDisabled(btn)) break;
-          await sleep(300);
-        }
+        // A control that is not found at all, though, is only looked for
+        // briefly (CUMCowork.sendWait): Enter sends without one, and waiting
+        // the whole ceiling out first is a message sitting typed and unsent.
+        const w = await C.waitToSend(() => findSendControl(scope), 30000);
+        const btn = w.btn;
+        const waitedS = Math.round(w.waitedMs / 1000);
+        if (waitedS >= 3)
+          say(
+            "wait",
+            waitedS + "s (" +
+              (!btn ? "no send control found" : C.sendDisabled(btn) ? "the control stayed disabled" : "the control was disabled until then") + ")"
+          );
         // No control found is NOT the end: Enter in the editor is the
         // composer's own send and needs no button at all. The run that
         // taught this got everything right — project, attach, prompt — and
         // then died here without ever pressing the one key that would have
         // finished the job.
-        if (btn && !C.sendDisabled(btn)) {
+        if (w.plan === "press") {
           C.robustClick(btn);
-          const ev = await confirmSent(hadText, humanBefore, pathBefore, true);
+          // A click that sent empties the editor at once; one that left the
+          // prompt standing gets Enter after a short look, not ten seconds.
+          const ev = await confirmSent(hadText, humanBefore, pathBefore, true, 6);
           if (ev) {
             say("send", ev);
             notes.push(story());

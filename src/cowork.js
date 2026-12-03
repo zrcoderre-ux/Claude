@@ -964,6 +964,29 @@
   }
 
   /**
+   * What the send step does next, once the prompt is in the editor:
+   *   "press" — a send control is showing and enabled: click it;
+   *   "wait"  — keep looking;
+   *   "enter" — press Enter in the editor, which claude.ai also sends on.
+   * A control that is showing but DISABLED is claude.ai finishing an upload,
+   * worth waiting on up to the ceiling. A control that isn't found at all is
+   * a shape the finders don't know, and waiting the ceiling out on it only
+   * delays the Enter that sends the message anyway (the owner: a run "takes a
+   * while after both the combined text and prompt have been put in the
+   * editor to start the chat") — so that gets NO_SEND_CONTROL_MS, no more.
+   */
+  const NO_SEND_CONTROL_MS = 1500;
+  function sendWait(ev) {
+    const e = ev || {};
+    const waited = Math.max(0, Number(e.waitedMs) || 0);
+    const ceiling = Math.max(0, Number(e.ceilingMs) || 30000);
+    if (e.found && !e.disabled) return "press";
+    if (waited >= ceiling) return "enter";
+    if (!e.found && waited >= NO_SEND_CONTROL_MS) return "enter";
+    return "wait";
+  }
+
+  /**
    * The proof a Cowork message actually left. /chat/ never appears in a Cowork
    * address, so the Chat driver's confirmation could never fire here; the
    * evidence that exists is the address becoming a session, a new human turn
@@ -1090,6 +1113,8 @@
     approvalTook,
     approvalMissedNote,
     isSendCaption,
+    sendWait,
+    NO_SEND_CONTROL_MS,
     sentEvidence,
     sameTitle,
     conversationName,

@@ -758,6 +758,20 @@ approval mode is the exception: it leaves a loud note and the send goes (see
 above). The decisions live in `src/cowork.js`, pure and tested; the driver holds
 only the wiring.
 
+### The press of Send
+
+Once the prompt is in the editor, either driver presses claude.ai's send
+control as soon as it is enabled. claude.ai holds it disabled while an
+upload finishes, so a disabled control is waited on, up to 15 seconds on
+Chat and 30 seconds on the other driver. A control the finders **cannot
+find at all** is looked for for only 1.5 seconds, then Enter is pressed in
+the editor, which claude.ai sends on too. A click that leaves the prompt
+standing gets Enter after about two seconds. Waiting out the whole ceiling
+on a button nobody recognised was what left a run sitting with its papers and
+prompt in the editor for half a minute before the chat started. A wait of
+three seconds or more is written into the run's note, saying whether the
+button was missing or disabled (`CUMCowork.sendWait`, `CUMComposer.waitToSend`).
+
 ## Workflows
 
 A scheduled send fires one message into one chat. A **workflow** runs a piece of
