@@ -16,8 +16,7 @@
     "tabGroups",
     "notifications",
     "downloads",
-    "nativeMessaging",
-    "clipboardRead"
+    "nativeMessaging"
   ],
   "host_permissions": [
     "https://claude.ai/*",

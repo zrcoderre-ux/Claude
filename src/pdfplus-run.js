@@ -148,33 +148,13 @@
       return;
     }
     const req = res.request;
+    // The chat's ruling comes with the request (src/run-panel.js), or nothing
+    // is pasted: never the clipboard (the owner, 2026-12-03: "if there is no
+    // ruling in the chat, paste nothing").
     req.pasteNote = "";
-    // The chat's ruling came with the request (src/run-panel.js); without one,
-    // what is on the clipboard.
-    if (req.paste && !req.pasteText) {
-      const t = await readClipboard();
-      if (t == null) req.pasteNote = " (The clipboard could not be read, so nothing will be pasted.)";
-      else if (!t.trim()) req.pasteNote = " (Nothing was copied, so nothing will be pasted.)";
-      else req.pasteText = t;
-    }
     pending = req;
-    say(R.bannerText(req) + req.pasteNote, false);
+    say(R.bannerText(req), false);
     if (act) autoCreate(req);
-  }
-
-  // What was copied, for Next run's paste. Read here, in the extension's own
-  // page (the clipboardRead permission), as soon as it has focus; null when
-  // it cannot be read.
-  async function readClipboard() {
-    for (let i = 0; i < 20; i++) {
-      try {
-        if (navigator.clipboard && navigator.clipboard.readText) return String((await navigator.clipboard.readText()) || "");
-      } catch (e) {
-        /* not focused yet: look again */
-      }
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    return null;
   }
 
   // One Options page sets a request's run up, however many are open (a run's
@@ -321,10 +301,10 @@
               : "Choose its workflow steps and start it as usual."
             : auto
             ? "It starts on its own once the pseudonym key is attached" +
-              (pasting ? " and " + (req.again && req.paste ? "the text" : "what you copied") + " is pasted in" : "") +
+              (pasting ? " and the chat's ruling is pasted in" : "") +
               " (Save and start this run is held until then)."
             : "Save and start this run is held until the pseudonym key is attached" +
-              (pasting ? " and the text is pasted in." : ".")) +
+              (pasting ? " and the chat's ruling is pasted in." : ".")) +
           (req.pasteNote || ""),
         false
       );

@@ -1537,17 +1537,15 @@ Copy ruling cuts it — **as Claude wrote it**: the pseudonyms, whatever the pag
 is showing (`CUMCopyRuling.rulingWithFakes`, every swap put back; from the
 reply on the page, else the kept copy, else claude.ai's own copy of the
 conversation). It goes on the clipboard and with the request to the new run.
-A chat with no ruling sends none, and Options pastes what is on the clipboard
-instead, read when it opens. Once the folder's papers are in and the case's
+A chat with no ruling pastes **nothing** (the banner says so) — never what
+happens to be on the clipboard. Once the folder's papers are in and the case's
 pseudonym key is attached, the text is pasted onto the run's editor as your
 own paste there would go: a document named from its first line, judged by
 the same paste check against the key just attached. Only then does Save and
 start this run go (by itself, under the banner's **Start once the key is
 attached**). Text carrying one of the key's real names is held, with the usual
 notice: **Paste with the pseudonyms** puts in the faked text and the run goes
-on; or press Save and start this run yourself to go without it. Nothing copied,
-or a clipboard that cannot be read, is said in the banner, and the run goes
-without a paste.
+on; or press Save and start this run yourself to go without it.
 
 **How it knows the folder.** A run made from PDF+'s request keeps where it
 came from (`pdfplusOrigin`: the request's id and the case, never the folder's

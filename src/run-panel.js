@@ -325,7 +325,7 @@
     agMenu.querySelector(".cum-ag-head").textContent = "Next run for " + (o.caseName || o.folderName);
     agMenu.querySelector(".cum-ag-foot").textContent =
       "Its papers come from " + o.folderName + " again, read afresh — anything added since is included. " +
-      "The ruling is copied too; a chat with none pastes what you have copied instead.";
+      "The ruling is copied too; a chat with none pastes nothing.";
     const box = agMenu.querySelector(".cum-ag-paste input");
     const st = await storageGet(AG_PASTE_KEY);
     box.checked = st[AG_PASTE_KEY] !== false;
@@ -368,7 +368,7 @@
     // page shows (the owner, 2026-12-03: "next run in claude should copy the
     // ruling with fakes on such that that is what gets pasted"). Copied here,
     // inside the click, and carried to the new run, which pastes it once its
-    // key is attached. No ruling: the clipboard as it stands, as before.
+    // key is attached. No ruling: nothing is pasted.
     let pasteText = "";
     if (paste) {
       const CR = window.CUMCopyRuling;
