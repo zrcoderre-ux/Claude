@@ -136,7 +136,7 @@
         (req.pasteText
           ? " The chat's ruling, as Claude wrote it (the fakes), is pasted in once the pseudonym key is attached."
           : req.paste
-          ? " What you had copied is pasted in once the pseudonym key is attached."
+          ? " The chat had no ruling, so nothing is pasted."
           : "");
     if (req.workflowId)
       return "From PDF+: " + who + num + when + what + ". Setting up a run of " + (req.workflowName || "the workflow chosen") +
@@ -205,7 +205,7 @@
       workflowName: str(wf.name).replace(/\s+/g, " ").trim().slice(0, 120),
       paste: !!o2.paste,
       // The chat's ruling as Claude wrote it (the fakes), when Next run found
-      // one: pasted instead of the clipboard.
+      // one; none, and nothing is pasted.
       pasteText: typeof o2.pasteText === "string" ? o2.pasteText.slice(0, PASTE_MAX) : "",
       windowId: typeof o2.windowId === "number" ? o2.windowId : null,
     });

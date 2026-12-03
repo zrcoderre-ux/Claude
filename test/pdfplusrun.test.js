@@ -124,7 +124,7 @@ test("Next run: the again request, checked and aged", () => {
   assert.strictEqual(R2.checkAgain(null).why, "none");
   assert.strictEqual(R2.againRequest(null, { id: "wf1" }, { id: "g1" }), null, "no origin");
   assert.strictEqual(R2.againRequest(o, { id: "" }, { id: "g1" }), null, "no workflow");
-  assert.match(R2.bannerText(c.request), /^Next run for .*read afresh.*pasted in once the pseudonym key is attached\.$/);
+  assert.match(R2.bannerText(c.request), /^Next run for .*read afresh.*The chat had no ruling, so nothing is pasted\.$/);
   assert.match(R2.failText("forgotten", c.request), /does not know Doe v Roe 24STCV00001/);
 });
 
@@ -137,5 +137,5 @@ test("Next run carries the chat's ruling (the fakes) to paste", () => {
   assert.match(R2.bannerText(c.request), /ruling, as Claude wrote it \(the fakes\)/);
   const none = R2.checkAgain(R2.againRequest(o, { id: "wf1" }, { id: "g2", now: 5, paste: true }), 6).request;
   assert.strictEqual(none.pasteText, "");
-  assert.match(R2.bannerText(none), /What you had copied/);
+  assert.match(R2.bannerText(none), /no ruling, so nothing is pasted/);
 });
