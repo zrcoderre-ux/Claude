@@ -51,6 +51,37 @@
   let streamDoneAt = 0;
   let anyStreamSeen = false;
   let streamConvId = null; // named by the completion URL — see the listener
+  // The conversation the step in hand belongs to (W.stepConversation): the
+  // one this tab showed when it took the step, or the one its send landed in.
+  // Once set, the step reads only that conversation, and a tab taken to
+  // another one while Claude writes is not followed there (W.leftConversation;
+  // the owner, 2026-12-03: another case's run steps were showing in a
+  // different case's chat). `stepPinHref` is its address, recorded as the
+  // chat's conversation instead of wherever the tab has got to.
+  let stepPin = null;
+  let stepPinHref = null;
+  // How long the tab may show another page before the step lets go of it: a
+  // conversation's address does not blink, but a click away and straight
+  // back should not cost a re-attach.
+  const MOVED_GRACE_MS = 4000;
+  function pinStep(href) {
+    const id = W.stepConversation(href);
+    stepPin = id || null;
+    stepPinHref = id ? String(href) : null;
+  }
+  // What a step reports when its tab has left its conversation. The worker
+  // re-attaches the step in a tab of the right conversation (background.js,
+  // reattachMoved); nothing was read from the page it went to.
+  function movedResult(sent, notes) {
+    const list = (notes || []).slice();
+    list.push("this chat's tab went to another conversation while the step was " + (sent ? "waiting" : "starting"));
+    return {
+      ok: false,
+      moved: true,
+      error: "this chat's tab went to another conversation — the step was picked back up in a tab of its own",
+      note: list.join("; "),
+    };
+  }
   // Frames on the page's own socket. Not a stream closing — a socket opens once
   // and stays open, so there is no such moment to have — but frames arriving is
   // a fact about the NETWORK, which is what makes it better than the text
@@ -288,6 +319,7 @@
   // even after the SPA moves between chats. Otherwise fall back to whatever the
   // completion stream said, which is the only source a Project run has.
   function conversationUuid() {
+    if (stepPin) return stepPin;
     const fromPath = W.conversationId(location.pathname);
     if (fromPath && /\/chat\//i.test(location.pathname)) return fromPath;
     return streamConvId || fromPath;
@@ -709,6 +741,7 @@
     let lastUsageAt = Date.now();
     let deadline = startedAt + (timeoutMs || W.STEP_TIMEOUT_MS);
     let since = typeof sentAt === "number" ? sentAt : startedAt;
+    let awayAt = 0; // when the tab was first seen off the step's conversation
     // null rather than "": the FIRST text this loop sees is not a change, it is
     // the baseline. Treating it as a change would count "there was already a
     // reply here" as evidence that one just arrived.
@@ -840,6 +873,14 @@
         // phase, so resuming waits for this reply rather than re-sending.
         const why = W.runHalted(run);
         if (why) return { el: null, canceled: true, halted: why };
+        // Not this step's conversation any more: read nothing from it.
+        if (W.leftConversation(stepPin, location.href)) {
+          if (!awayAt) awayAt = Date.now();
+          else if (Date.now() - awayAt > MOVED_GRACE_MS) return { el: null, moved: true };
+          await C.sleep(POLL_MS);
+          continue;
+        }
+        awayAt = 0;
         const now = Date.now();
         const list = assistantMessages();
         const el = list.length ? list[list.length - 1] : null;
@@ -1131,9 +1172,11 @@
     // run's chats reaches this one at once rather than at its next poll.
     const unwatch = watchForHalt(msg.runId);
     activeStep = { runId: msg.runId, chatId: msg.chatId || null };
+    stepPin = stepPinHref = null;
     try {
       return await runStepInner(msg);
     } finally {
+      stepPin = stepPinHref = null;
       activeStep = null;
       unwatch();
       stop();
@@ -1204,6 +1247,9 @@
     // nothing to wait for, and waiting anyway would cost every first step ten
     // seconds for nothing.
     await C.waitFor(C.findEditor, 20000);
+    // The conversation this tab was given the step in (the worker opened or
+    // found it at the chat's recorded address), or none yet for a fresh chat.
+    pinStep(location.href);
     if (conversationUuid()) {
       const until = Date.now() + 10000;
       while (Date.now() < until && !assistantMessages().length) await C.sleep(400);
@@ -1243,6 +1289,11 @@
         notes.push(f.bundled + " text documents went up as one combined file");
       if (halted)
         return await standDown(runId, halted, "stopped before this step's message went out", notes);
+      // Still where the step was given? A tab taken to another chat during
+      // the upload would post this case's message into it; a fresh chat's
+      // tab taken to an existing conversation, the same.
+      if (stepPin ? W.leftConversation(stepPin, location.href) : W.stepConversation(location.href))
+        return movedResult(false, notes);
       const sent = await C.sendMessage({
         files,
         text: msg.text || "",
@@ -1265,7 +1316,10 @@
       if (!sent.ok)
         return { ok: false, error: sent.error, note: notes.join("; ") || null };
       sentAt = Date.now();
-      const url = await settledUrl(20000);
+      let url = await settledUrl(20000);
+      // Where the message landed is the step's conversation from here on.
+      if (!stepPin && W.settledOnConversation(url)) pinStep(url);
+      if (stepPinHref) url = stepPinHref;
       if (msg.waveKey) await memberSet(msg, { sent: true, url: url, sentAt: sentAt });
       else
         await updateRun(runId, (r) =>
@@ -1353,7 +1407,9 @@
       marker: wantedMarker,
       via: settledVia,
       state,
+      moved,
     } = waited;
+    if (moved) return movedResult(true, notes);
     if (haltedWhileWaiting)
       return await standDown(
         runId,
@@ -1494,7 +1550,12 @@
           " (" + (copyWhy || "the copy box gave nothing usable") + ")"
       );
 
-    const url = location.href;
+    // The reply was read; was it read from this step's conversation? A tab
+    // that left it inside the grace window is caught here.
+    if (W.leftConversation(stepPin, location.href)) return movedResult(true, notes);
+    // The step's conversation, wherever the tab is (only a pinned one is
+    // trusted over the page; an unpinned step keeps the old reading).
+    const url = stepPinHref || location.href;
     // Now the answer is in, claude.ai has done its own auto-titling — so this
     // is the rename that survives.
     await nameThisChat(msg, notes);
@@ -1532,7 +1593,7 @@
     const updated = await updateRun(runId, (r) => {
       // This conversation, plus the run's other chats — they're idle while this
       // step runs, and a run must not be able to contaminate itself.
-      const mine = [W.conversationKey(location.href)].concat(
+      const mine = [W.conversationKey(url)].concat(
         Object.keys(r.chats || {})
           .map((cid) => (r.chats[cid] || {}).url)
           .filter(Boolean)
@@ -1587,11 +1648,12 @@
     // that as the run's error. Watching the run resets the flag to what THIS
     // run's record actually says, exactly as a step does on its way in.
     const unwatch = msg.runId ? watchForHalt(msg.runId) : () => {};
+    pinStep(location.href);
     try {
       // The chat may still be mid-answer (that's often WHY the run stopped), so
       // wait it out first — `before` is open-ended because anything on screen
       // here is fair game.
-      const { el, canceled, timedOut } = await waitForReply(
+      const { el, canceled, timedOut, moved } = await waitForReply(
         msg.runId,
         { count: -1, text: null },
         // Same hour of patience as a step: re-reading a chat that is still
@@ -1600,6 +1662,8 @@
         0
       );
       if (canceled) return { ok: false, canceled: true, error: "canceled" };
+      if (moved || W.leftConversation(stepPin, location.href))
+        return { ok: false, error: "that chat's tab went to another conversation before its reply could be read — try again" };
       if (!el)
         return {
           ok: false,
@@ -1613,6 +1677,7 @@
         };
       return { ok: true, text, chars: text.length, via };
     } finally {
+      stepPin = stepPinHref = null;
       unwatch();
       stop();
     }

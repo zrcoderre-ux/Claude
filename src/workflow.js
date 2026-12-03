@@ -2927,6 +2927,45 @@
     return !!m && u.indexOf(m[1]) !== -1;
   }
 
+  // The conversation a step is pinned to (src/workflow-run.js): the one its
+  // tab showed when it took the step, or the one its send landed in. A
+  // project's own page names the PROJECT (/cowork/project/<uuid>,
+  // /project/<uuid>), where a send starts, so it is no conversation here.
+  function stepConversation(href) {
+    let path = str(href);
+    try {
+      path = new URL(path).pathname;
+    } catch (e) {
+      /* a path already */
+    }
+    if (/^\/(?:cowork\/)?project\/[0-9a-f-]{36}\/?$/i.test(path)) return null;
+    return conversationId(path);
+  }
+
+  // Has the tab left the conversation its step is pinned to? A chat's tab can
+  // be taken to another conversation while Claude writes (the sidebar, a
+  // link, E-Court Suite gathering a case's window), and a step that followed
+  // the page read THAT chat as its reply, recorded it as the run's, and sent
+  // its next step into it (the owner, 2026-12-03: "I have the wrong claude
+  // extension workflow run steps appearing in a differnet cases's claude
+  // chat"). No pin, nothing to leave; a page with no conversation counts.
+  function leftConversation(pin, href) {
+    if (!pin) return false;
+    return stepConversation(href) !== pin;
+  }
+
+  // Did a send settle on a conversation's own address (not the timeout's
+  // fallback, which can be the page it started from)?
+  function settledOnConversation(href) {
+    let path = str(href);
+    try {
+      path = new URL(path).pathname;
+    } catch (e) {
+      /* a path already */
+    }
+    return /\/chat\/[0-9a-f-]{36}/i.test(path) || /\/cowork\/cse_[A-Za-z0-9_-]+/.test(path);
+  }
+
   function conversationId(href) {
     let path = str(href);
     try {
@@ -4144,6 +4183,9 @@
     usageCost,
     conversationKey,
     conversationId,
+    stepConversation,
+    leftConversation,
+    settledOnConversation,
     looksLikeCompletionUrl,
     conversationIdFromApiUrl,
     chatTitle,

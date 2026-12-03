@@ -2246,6 +2246,25 @@ Pause, Edit run and Fix & continue are all there. It opens unfocused like
 everything else, so the chat stays in front; close it and it stays closed, since
 a window a run reopens later only puts its **chats** back.
 
+**A step stays with its own conversation, wherever its tab goes.** A run's tab
+is an ordinary claude.ai tab, and you can take it somewhere else while Claude is
+writing: another chat from the sidebar, a link, or E-Court Suite gathering a
+case's window. A step used to follow the page. It then read the other chat's
+latest reply as its own, recorded that chat as the run's, and sent the next step
+into it, so one case's run steps showed up in another case's chat. Now each step
+is pinned to the conversation it was given, or the one its message landed in.
+- **While waiting:** it reads only that conversation.
+- **If the tab shows another conversation for more than a few seconds:** the
+  step lets go without reading anything there. The run picks it back up in a tab
+  of its own conversation, and the tab you took away is left alone.
+  - If the message had already gone, the step waits for the reply in its own
+    chat.
+  - If it hadn't gone yet, it is sent there afresh, never into the chat you
+    opened.
+
+Runs from before this change keep whatever they recorded. A chat may still show
+an older run's steps; that run's name in the panel says which matter it is.
+
 ### Running several at once
 
 Two runs going together stay out of each other's way, deliberately and at every

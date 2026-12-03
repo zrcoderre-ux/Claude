@@ -4131,3 +4131,35 @@ test("a run joins only the case's own window, never one with other work in it", 
   assert.strictEqual(W.isCaseWindow([url, "https://mail.example.com/"], url), false, "other browsing");
   assert.strictEqual(W.isCaseWindow(["https://claude.ai/chat/aaa"], url), false, "no eCourt page of the case");
 });
+
+test("a step is pinned to its conversation, never to a project's own page", () => {
+  const A = "11111111-2222-3333-4444-555555555555";
+  const B = "99999999-8888-7777-6666-555555555555";
+  assert.equal(W.stepConversation("https://claude.ai/chat/" + A), A);
+  assert.equal(W.stepConversation("/chat/" + A + "?x=1"), A);
+  assert.equal(W.stepConversation("https://claude.ai/cowork/cse_011fAbC"), "cse_011fAbC");
+  assert.equal(W.stepConversation("https://claude.ai/cowork/project/" + A), null);
+  assert.equal(W.stepConversation("https://claude.ai/project/" + A), null);
+  assert.equal(W.stepConversation("https://claude.ai/new"), null);
+  // A conversation inside a project is the conversation, not the project.
+  assert.equal(W.stepConversation("https://claude.ai/project/" + A + "/chat/" + B), B);
+});
+
+test("a tab that left its step's conversation is caught; an unpinned step never is", () => {
+  const A = "11111111-2222-3333-4444-555555555555";
+  const B = "99999999-8888-7777-6666-555555555555";
+  assert.equal(W.leftConversation(A, "https://claude.ai/chat/" + A), false);
+  // Another case's chat, opened in the same tab while Claude wrote.
+  assert.equal(W.leftConversation(A, "https://claude.ai/chat/" + B), true);
+  assert.equal(W.leftConversation(A, "https://claude.ai/new"), true);
+  assert.equal(W.leftConversation("cse_x1", "https://claude.ai/cowork/cse_x1"), false);
+  assert.equal(W.leftConversation(null, "https://claude.ai/chat/" + B), false);
+});
+
+test("only a conversation's own address counts as where a send settled", () => {
+  const A = "11111111-2222-3333-4444-555555555555";
+  assert.equal(W.settledOnConversation("https://claude.ai/chat/" + A), true);
+  assert.equal(W.settledOnConversation("https://claude.ai/cowork/cse_abc"), true);
+  assert.equal(W.settledOnConversation("https://claude.ai/cowork/project/" + A), false);
+  assert.equal(W.settledOnConversation("https://claude.ai/new"), false);
+});
