@@ -79,7 +79,11 @@
     try {
       const store = await storageGet(W.RUN_IDS_KEY);
       const ids = (store && store[W.RUN_IDS_KEY]) || [];
-      if (!ids.length) return;
+      if (!ids.length) {
+        run = null;
+        steps = [];
+        return;
+      }
       const runs = await storageGet(ids.map((id) => W.runKey(id)));
       let best = null;
       let bestChat = null;
@@ -94,6 +98,10 @@
           bestChat = chatId;
         }
       }
+      // Read for the conversation the page showed when the read began. If the
+      // page has moved on since, this answer belongs to the chat before, and
+      // painting it here would show one case's run in another case's chat.
+      if (W.conversationId(location.pathname) !== uuid) return;
       run = best;
       here = bestChat;
       convId = uuid;
@@ -599,6 +607,8 @@
         if (el) el.hidden = true;
         if (btn) btn.hidden = true;
         if (ecBtn) ecBtn.hidden = true;
+        if (agBtn) agBtn.hidden = true;
+        if (agMenu) setAgainOpen(false);
       }
     }
     readRun().then(() => {
@@ -606,6 +616,8 @@
         if (el) el.hidden = true;
         if (btn) btn.hidden = true;
         if (ecBtn) ecBtn.hidden = true;
+        if (agBtn) agBtn.hidden = true;
+        if (agMenu) setAgainOpen(false);
         return;
       }
       build();

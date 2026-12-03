@@ -1542,6 +1542,34 @@ async function sendStep(tabId, payload) {
   return { ok: false, error: "no response from page (content script not ready?)" };
 }
 
+// A step whose tab was taken to another conversation (workflow-run.js,
+// movedResult) is picked back up in a tab of its OWN conversation: waiting
+// for the reply where the message went, or sending afresh where it had not
+// gone yet. The tab that left is left alone — it is the operator's now — and
+// nothing was read from it (the owner, 2026-12-03: one case's run steps were
+// showing in another case's chat). `member` is a wave member's step index.
+const MOVED_REATTACH_MAX = 3;
+async function reattachMoved(runId, chatId, chat, payload, res, member) {
+  for (let i = 0; res && res.moved && i < MOVED_REATTACH_MAX; i++) {
+    const run = await readRun(runId);
+    if (!run || W.runHalted(run)) return res;
+    const ms = typeof member === "number" ? await memberState(runId, member) : null;
+    const sent = typeof member === "number" ? !!(ms && ms.sent) : run.phase === "awaiting-reply";
+    const url = (ms && ms.url) || (run.chats && run.chats[chatId] && run.chats[chatId].url) || null;
+    if (sent && !url)
+      return {
+        ok: false,
+        error:
+          "this chat's tab went to another conversation, and where its message went was not recorded — " +
+          "open the chat, paste its link into the run, and Resume",
+      };
+    const { tab } = await stepTab(run, url, chat, chatId);
+    if (!tab) return res;
+    res = await sendStep(tab.id, sent ? Object.assign({}, payload, { awaitOnly: true, files: [] }) : payload);
+  }
+  return res;
+}
+
 // Read one chat's latest reply, without sending anything. Used both to re-read
 // the hand-off when resuming, and to take the opening hand-off from a chat that
 // stands in as step 0.
@@ -1820,6 +1848,7 @@ async function runMember(runId, run, src, plan, opened, waveStartedAt) {
       /* keep the original failure */
     }
   }
+  if (res && res.moved) res = await reattachMoved(runId, m.chatId, chat, payload, res, m.index);
   if (!res || !res.ok)
     return {
       ok: false,
@@ -2128,6 +2157,7 @@ async function driveRun(runId, opts) {
           /* keep the original failure */
         }
       }
+      if (res && res.moved) res = await reattachMoved(runId, step.chatId, chat, payload, res, null);
 
       const after = await readRun(runId);
       if (!after || after.status === "canceled") return;
