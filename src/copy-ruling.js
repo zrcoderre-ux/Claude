@@ -397,6 +397,13 @@
   // `endLine`, where it is not -1, is how many lines of the LAST node are the
   // ruling's (see planBlocks).
   function copyBlocks(nodes, endLine) {
+    const built = buildBlocks(nodes, endLine);
+    if (!built) return { ok: false, text: "" };
+    return copyBuilt(built.holder, built.text, built.html);
+  }
+
+  // The ruling's blocks as the copy carries them: { holder, text, html }, or null.
+  function buildBlocks(nodes, endLine) {
     const holder = document.createElement("div");
     holder.className = "cum-ruling-clip";
     nodes.forEach((n, i) => {
@@ -411,14 +418,17 @@
     } catch (e) {
       /* ignore */
     }
-    if (!holder.childNodes.length) return { ok: false, text: "" };
+    if (!holder.childNodes.length) return null;
 
     const parts = [];
     for (const child of Array.from(holder.children)) plainBlocks(child, parts);
     const text = parts.join("\n\n");
-    if (!text) return { ok: false, text: "" };
-    const html = neutralize(holder);
+    if (!text) return null;
+    return { holder, text, html: neutralize(holder) };
+  }
 
+  // Copy text (and its formatted form) inside the click, as a selection copy.
+  function copyBuilt(holder, text, html) {
     // Off-screen rather than hidden: display:none can't be selected, and the
     // copy command needs a selection to consent to run at all. What it would
     // have copied is then replaced with the two forms above.
@@ -1429,10 +1439,69 @@
     }
   }
 
+  // ---- the latest ruling as claude.ai WROTE it (the fakes) -----------------
+  // For Next run (src/run-panel.js; the owner, 2026-12-03: "next run in claude
+  // should copy the ruling with fakes on such that that is what gets
+  // pasted"): this chat's latest ruling with every swap this tab made put
+  // back — the pseudonyms Claude wrote, whatever the page is showing — from
+  // the reply on the page, else the kept copy, else claude.ai's own copy of
+  // the conversation. Synchronous, so the caller can copy it inside its click.
+  // → { text, html, from: "page" | "kept" | "payload" } or null.
+  function rulingWithFakes() {
+    const live = liveRuling() || lastMountedRuling();
+    const src = live ? (V && V.originalClone ? V.originalClone(live) : live.cloneNode(true)) : latest.copy ? latest.copy.cloneNode(true) : null;
+    if (src) {
+      const box = document.createElement("div");
+      box.setAttribute("aria-hidden", "true");
+      box.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;opacity:0;pointer-events:none";
+      box.appendChild(src);
+      document.body.appendChild(box);
+      try {
+        const cut = rulingCut(src);
+        const built = cut ? buildBlocks(cut.blocks, cut.plan.endLine) : null;
+        if (built) return { text: built.text, html: built.html, from: live ? "page" : "kept" };
+        const t = T.extractRuling(src.innerText || "");
+        if (t.ok) return { text: t.text, html: "", from: live ? "page" : "kept" };
+      } catch (e) {
+        /* the payload's copy, below */
+      } finally {
+        box.remove();
+      }
+    }
+    if (latest.api && latest.api.text) {
+      const t = T.extractRuling(latest.api.text);
+      if (t.ok) return { text: t.text, html: "", from: "payload" };
+    }
+    return null;
+  }
+  // The newest reply on the page holding a ruling (before the bottom button
+  // has remembered one).
+  function lastMountedRuling() {
+    const msgs = assistantMessages();
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      try {
+        if (!streaming(msgs[i]) && holdsRuling(msgs[i])) return msgs[i];
+      } catch (e) {
+        /* next */
+      }
+    }
+    return null;
+  }
+  /** Put { text, html } on the clipboard, inside the click. → whether it went. */
+  function copyRulingText(r) {
+    if (!r || !r.text) return false;
+    const holder = document.createElement("div");
+    holder.className = "cum-ruling-clip";
+    holder.textContent = r.text;
+    const html = r.html || holder.innerHTML.replace(/\n/g, "<br>");
+    return copyBuilt(holder, r.text, html).ok;
+  }
+
   // Exposed for tests: the page is the only place this can be exercised, and a
   // button that silently falls back is a button that looks like it worked.
   window.CUMCopyRuling = {
     findStartEl, proseRoot, describe, readLines, cutLines, copyBlocks, copyFromPage, unseen,
+    rulingWithFakes, copyRulingText,
   };
 
   setInterval(place, PLACE_MS);

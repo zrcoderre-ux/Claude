@@ -148,9 +148,10 @@
       return;
     }
     const req = res.request;
-    req.pasteText = "";
     req.pasteNote = "";
-    if (req.paste) {
+    // The chat's ruling came with the request (src/run-panel.js); without one,
+    // what is on the clipboard.
+    if (req.paste && !req.pasteText) {
       const t = await readClipboard();
       if (t == null) req.pasteNote = " (The clipboard could not be read, so nothing will be pasted.)";
       else if (!t.trim()) req.pasteNote = " (Nothing was copied, so nothing will be pasted.)";
@@ -320,10 +321,10 @@
               : "Choose its workflow steps and start it as usual."
             : auto
             ? "It starts on its own once the pseudonym key is attached" +
-              (pasting ? " and what you copied is pasted in" : "") +
+              (pasting ? " and " + (req.again && req.paste ? "the text" : "what you copied") + " is pasted in" : "") +
               " (Save and start this run is held until then)."
             : "Save and start this run is held until the pseudonym key is attached" +
-              (pasting ? " and what you copied is pasted in." : ".")) +
+              (pasting ? " and the text is pasted in." : ".")) +
           (req.pasteNote || ""),
         false
       );

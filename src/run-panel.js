@@ -320,11 +320,12 @@
     agMenu.innerHTML =
       `<div class="cum-ag-head"></div>` +
       `<div class="cum-ag-list"><div class="cum-ag-note">Loading your workflows…</div></div>` +
-      `<label class="cum-ag-paste"><input type="checkbox"> Paste what I've copied, once the key is attached</label>` +
+      `<label class="cum-ag-paste"><input type="checkbox"> Paste this chat's ruling, with the fakes, once the key is attached</label>` +
       `<div class="cum-ag-foot"></div>`;
     agMenu.querySelector(".cum-ag-head").textContent = "Next run for " + (o.caseName || o.folderName);
     agMenu.querySelector(".cum-ag-foot").textContent =
-      "Its papers come from " + o.folderName + " again, read afresh — anything added since is included.";
+      "Its papers come from " + o.folderName + " again, read afresh — anything added since is included. " +
+      "The ruling is copied too; a chat with none pastes what you have copied instead.";
     const box = agMenu.querySelector(".cum-ag-paste input");
     const st = await storageGet(AG_PASTE_KEY);
     box.checked = st[AG_PASTE_KEY] !== false;
@@ -363,10 +364,33 @@
   function startAgain(w, paste, item) {
     if (!run) return;
     const runId = run.id;
+    // This chat's latest ruling as Claude wrote it — the fakes, whatever the
+    // page shows (the owner, 2026-12-03: "next run in claude should copy the
+    // ruling with fakes on such that that is what gets pasted"). Copied here,
+    // inside the click, and carried to the new run, which pastes it once its
+    // key is attached. No ruling: the clipboard as it stands, as before.
+    let pasteText = "";
+    if (paste) {
+      const CR = window.CUMCopyRuling;
+      let r = null;
+      try {
+        r = CR && CR.rulingWithFakes ? CR.rulingWithFakes() : null;
+      } catch (e) {
+        r = null;
+      }
+      if (r && r.text) {
+        pasteText = r.text;
+        try {
+          CR.copyRulingText(r);
+        } catch (e) {
+          /* carried to the run all the same */
+        }
+      }
+    }
     item.disabled = true;
     item.textContent = "Opening " + w.name + "…";
     try {
-      chrome.runtime.sendMessage({ type: "cum-pdfplus-again", runId, workflowId: w.id, paste: !!paste }, (res) => {
+      chrome.runtime.sendMessage({ type: "cum-pdfplus-again", runId, workflowId: w.id, paste: !!paste, pasteText }, (res) => {
         void chrome.runtime.lastError;
         if (res && res.ok) return setAgainOpen(false);
         item.disabled = false;

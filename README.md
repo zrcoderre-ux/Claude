@@ -1529,11 +1529,18 @@ afresh** — its `Text Files` as they are now, anything you added since
 included — through the same door and every check of Choose folder…. The new
 run's chats open in the case's window (its eCourt page's, else the chat's).
 
-**What you copied goes in too.** With the menu's **Paste what I've copied,
-once the key is attached** ticked (on unless you untick it; remembered), Options
-reads the clipboard when it opens. Once the folder's papers are in and the
-case's pseudonym key is attached, it pastes that text onto the run's editor as
-your own paste there would go: a document named from its first line, judged by
+**The chat's ruling goes in too, with the fakes.** With the menu's **Paste
+this chat's ruling, with the fakes, once the key is attached** ticked (on
+unless you untick it; remembered), picking the workflow copies this chat's
+latest tentative ruling — NATURE OF PROCEEDINGS through the CONCLUSION, as
+Copy ruling cuts it — **as Claude wrote it**: the pseudonyms, whatever the page
+is showing (`CUMCopyRuling.rulingWithFakes`, every swap put back; from the
+reply on the page, else the kept copy, else claude.ai's own copy of the
+conversation). It goes on the clipboard and with the request to the new run.
+A chat with no ruling sends none, and Options pastes what is on the clipboard
+instead, read when it opens. Once the folder's papers are in and the case's
+pseudonym key is attached, the text is pasted onto the run's editor as your
+own paste there would go: a document named from its first line, judged by
 the same paste check against the key just attached. Only then does Save and
 start this run go (by itself, under the banner's **Start once the key is
 attached**). Text carrying one of the key's real names is held, with the usual
