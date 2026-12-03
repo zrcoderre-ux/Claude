@@ -471,9 +471,10 @@
       });
       if (why) box.appendChild(el("p", "cum-key-line cum-key-warn-text", why));
     }
-    const removed = drawUnfaked(
-      attached && keys[attached] ? attached : state.on && state.attached !== false && state.id && keys[state.id] ? state.id : null
-    );
+    const handId = attached && keys[attached] ? attached : state.on && state.attached !== false && state.id && keys[state.id] ? state.id : null;
+    const added = drawAdded(handId);
+    if (added) box.appendChild(added);
+    const removed = drawUnfaked(handId);
     if (removed) box.appendChild(removed);
     // The last few, newest first — and whatever is attached here, whatever its
     // age, or the select could not show its own current value.
@@ -529,6 +530,45 @@
         )
       );
     box.appendChild(row);
+    return box;
+  }
+
+  // ---- pseudonyms marked by hand ----------------------------------------------
+  //
+  // A word selected in a message and marked as a pseudonym (src/pseudo-view.js,
+  // P.addPseudonym). Listed so each can be taken out again (P.unaddPseudonym).
+
+  function drawAdded(id) {
+    const key = id ? keys[id] : null;
+    const list = key && P.addedPseudonyms ? P.addedPseudonyms(key) : [];
+    if (!list.length) return null;
+    const box = el("div", "cum-key-unfaked");
+    box.appendChild(el("p", "cum-key-line", "Pseudonyms added here by hand (" + list.length + "):"));
+    for (const a of list) {
+      const row = el("div", "cum-key-row cum-key-unfaked-row");
+      row.appendChild(el("span", "cum-key-unfaked-name", a.fake + " → " + a.real));
+      row.appendChild(
+        button("Remove", "", async () => {
+          const res = await get([KEYS_KEY]);
+          const lib = res.data[KEYS_KEY] || {};
+          if (!res.ok || !lib[id]) return say("Could not read the key library — nothing was changed.");
+          const next = P.unaddPseudonym(lib[id], a.fake);
+          if (next === lib[id]) return say("“" + a.fake + "” was already out of the key.");
+          lib[id] = next;
+          await set({ [KEYS_KEY]: lib });
+          say("“" + a.fake + "” is out of the key.");
+          load();
+        })
+      );
+      box.appendChild(row);
+    }
+    box.appendChild(
+      el(
+        "p",
+        "cum-key-line cum-key-dim",
+        "pseudonym_key.xlsx does not have these rows. Loading it again keeps them."
+      )
+    );
     return box;
   }
 

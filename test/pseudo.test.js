@@ -2369,3 +2369,80 @@ test("the draft's real names are faked at the send, less a kept one and a cited 
   assert.deepStrictEqual(P.sendSwaps(c, ""), []);
   assert.strictEqual(P.swappedText("as typed", []), "as typed");
 });
+
+// ---- a pseudonym marked by hand (owner, December 2026) ----------------------
+
+const HAND_KEY = {
+  name: "pseudonym_key.xlsx",
+  pairs: [
+    { fake: "Whopper Corp", real: "Burger King, Inc." },
+    { fake: "John Smith", real: "Zachary Jones" },
+    { fake: "Mary Q. Smith", real: "Ann Jones" },
+    { fake: "Delta Freight Line", real: "Acme Shipping Co" },
+  ],
+  warn: [
+    { real: "Burger King, Inc.", fake: "Whopper Corp", pinned: false },
+    { real: "Zachary Jones", fake: "John Smith", pinned: false },
+    { real: "Ann Jones", fake: "Mary Q. Smith", pinned: false },
+    { real: "Acme Shipping Co", fake: "Delta Freight Line", pinned: false },
+  ],
+};
+
+test("a piece of a fake gives the same piece of its real", () => {
+  const g = (t) => P.fakePartGuess(HAND_KEY, t).map((x) => x.real);
+  // The leading word of an entity whose real has a different count of words.
+  assert.deepStrictEqual(g("Whopper"), ["Burger"]);
+  // The trailing word, from two fakes that agree; the possessive and the
+  // curly apostrophe left off.
+  assert.deepStrictEqual(g("Smith’s"), ["Jones"]);
+  // As many words on both sides: the same positions, the middle too.
+  assert.deepStrictEqual(g("Freight"), ["Shipping"]);
+  assert.deepStrictEqual(g("Delta Freight"), ["Acme Shipping"]);
+  // A middle piece of a fake whose real is shorter: nothing to read off.
+  assert.deepStrictEqual(g("Q."), []);
+  // A whole fake is a row already; a word in no fake gives nothing.
+  assert.deepStrictEqual(g("Whopper Corp"), []);
+  assert.deepStrictEqual(g("Wendy"), []);
+  assert.strictEqual(P.fakePartGuess(HAND_KEY, "Whopper")[0].from.fake, "Whopper Corp");
+});
+
+test("a marked pseudonym reverses, warns and fakes; the lower-case word is left alone", () => {
+  const k = P.addPseudonym(HAND_KEY, "Burger", "Whopper");
+  assert.deepStrictEqual(P.addedPseudonyms(k), [{ real: "Burger", fake: "Whopper" }]);
+  assert.strictEqual(P.translate(P.compile(k), "Whopper argues.").text, "Burger argues.");
+  assert.strictEqual(P.translate(P.compileForward(k), "Burger sold a burger.").text, "Whopper sold a burger.");
+  assert.deepStrictEqual(P.findReals(P.compileReals(k), "Burger said so; a burger.").map((h) => h.real), ["Burger"]);
+  // The workbook untouched: the input key is the same as before.
+  assert.strictEqual(HAND_KEY.pairs.length, 4);
+});
+
+test("what cannot be marked: a known fake, a real name, the master key, one value on itself", () => {
+  const k = P.addPseudonym(HAND_KEY, "Burger", "Whopper");
+  assert.strictEqual(P.markablePseudonym(k, "Whopper").why, "known");
+  assert.strictEqual(P.markablePseudonym(k, "Zachary Jones").why, "real");
+  assert.strictEqual(P.markablePseudonym(Object.assign({ master: true }, HAND_KEY), "Whopper").why, "master");
+  assert.strictEqual(P.markablePseudonym(HAND_KEY, " “Whopper,” ").fake, "Whopper");
+  assert.strictEqual(P.addPseudonym(k, "Burger", "Whopper"), k);
+  assert.strictEqual(P.addPseudonym(HAND_KEY, "Whopper", "whopper"), HAND_KEY);
+});
+
+test("a marked pseudonym survives a re-load and comes out again", () => {
+  const k = P.addPseudonym(HAND_KEY, "Burger", "Whopper");
+  const fresh = JSON.parse(JSON.stringify(HAND_KEY));
+  const again = P.keepKeyFacts(k, fresh);
+  assert.deepStrictEqual(P.addedPseudonyms(again), [{ real: "Burger", fake: "Whopper" }]);
+  assert.strictEqual(P.translate(P.compile(again), "Whopper").text, "Burger");
+  const out = P.unaddPseudonym(again, "Whopper");
+  assert.deepStrictEqual(P.addedPseudonyms(out), []);
+  assert.strictEqual(out.added, undefined);
+  assert.strictEqual(P.translate(P.compile(out), "Whopper").text, "Whopper");
+  assert.strictEqual(out.pairs.length, 4);
+  assert.strictEqual(out.warn.length, 4);
+  // The master key is re-distilled when one is added or taken out.
+  assert.strictEqual(P.unfakedChanged({ a: HAND_KEY }, { a: k }), true);
+  assert.strictEqual(P.unfakedChanged({ a: k }, { a: out }), true);
+  // Added, then removed by hand: removed it stays.
+  const both = P.unfakeKey(k, "Burger");
+  const reloaded = P.keepKeyFacts(both, JSON.parse(JSON.stringify(HAND_KEY)));
+  assert.strictEqual(P.translate(P.compileForward(reloaded), "Burger").text, "Burger");
+});
