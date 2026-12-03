@@ -702,8 +702,167 @@
     let out = next;
     const folder = trim(next.folder) || (prev && trim(prev.folder)) || "";
     if (folder && folder !== next.folder) out = Object.assign({}, out, { folder: folder });
+    // Pseudonyms marked by hand first (addPseudonym), so a name both added and
+    // then removed by hand stays removed.
+    for (const a of addedOf(prev)) out = addPseudonym(out, a.real, a.fake);
     for (const u of unfakedOf(prev)) out = unfakeKey(out, u.real);
     return out;
+  }
+
+  // ---- a pseudonym marked by hand -------------------------------------------
+  //
+  // Claude writes a party by a piece of its fake that the key has no row for:
+  // "Whopper" for "Whopper Corp", the fake of Burger King. The reversal finds
+  // nothing to swap, so the chat shows the fake. The owner (December 2026): "I
+  // should be able to highlight a word and indicate that it is a pseudonym.
+  // ... If it is part of an existing psuedonym, it should fill in
+  // automatically." So a word selected in a message can be marked as a
+  // pseudonym (src/pseudo-view.js), and the real name it stands for is read
+  // off the fake it is a piece of (fakePartGuess): "Whopper" -> "Burger".
+  //
+  // The pair goes into this library entry's rows — reversed in the messages,
+  // warned about and faked at the send like any other — and is kept under
+  // `added`, so a re-load of the spreadsheet puts it back (keepKeyFacts) and
+  // the key panel can take it out again (unaddPseudonym). A ONE-word real is
+  // cap-only (`lone`), as PDF-Linker treats a word of a name: "Burger" is
+  // faked, "burger" is left alone. The workbook itself is not touched.
+
+  function addedOf(key) {
+    const list = key && Array.isArray(key.added) ? key.added : [];
+    return list.filter((a) => a && trim(a.real) && trim(a.fake));
+  }
+
+  // A word as the comparison reads it: folded, with the punctuation round it
+  // (a comma after "Corp,", quotes, brackets) left off.
+  function bareWord(w) {
+    return fold(String(w == null ? "" : w).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.]+$/gu, ""));
+  }
+  // A selection as a value: trimmed, the possessive off, surrounding
+  // punctuation off.
+  function cleanMarked(text) {
+    return trim(String(text == null ? "" : text).replace(/\s+/g, " "))
+      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.]+$/gu, "")
+      .replace(POSS_TAIL_RE, "");
+  }
+
+  /**
+   * The real names a piece of a fake stands for, best first:
+   * [{ real, from: { fake, real } }]. Each fake in the key holding the
+   * selected words, whole, in order, gives the real's words at the same
+   * place: where the two have as many words, the same positions; otherwise
+   * the leading words for a piece at the start of the fake and the trailing
+   * words for one at its end ("Whopper" of "Whopper Corp" -> "Burger" of
+   * "Burger King, Inc."). A piece from the middle of a fake whose real has a
+   * different count of words gives nothing. Two fakes giving one real are one
+   * answer.
+   */
+  function fakePartGuess(key, text) {
+    const sel = cleanMarked(text);
+    const sw = sel.split(" ").map(bareWord).filter(Boolean);
+    if (!sw.length) return [];
+    const out = [];
+    const seen = new Map();
+    for (const p of (key && key.pairs) || []) {
+      if (!p || !p.fake || !p.real) continue;
+      const fwRaw = trim(p.fake).split(/\s+/);
+      const fw = fwRaw.map(bareWord);
+      const rw = trim(p.real).split(/\s+/);
+      if (fw.length <= sw.length) continue; // the whole fake is a row already
+      for (let i = 0; i + sw.length <= fw.length; i++) {
+        let same = true;
+        for (let j = 0; j < sw.length && same; j++) same = fw[i + j] === sw[j];
+        if (!same) continue;
+        let words = null;
+        if (fw.length === rw.length) words = rw.slice(i, i + sw.length);
+        else if (i === 0) words = rw.slice(0, sw.length);
+        else if (i + sw.length === fw.length) words = rw.slice(Math.max(0, rw.length - sw.length));
+        if (!words || !words.length) continue;
+        const real = trim(words.join(" ").replace(/[,;:]+$/, "")).replace(POSS_TAIL_RE, "");
+        if (!real || fold(real) === fold(sel)) continue;
+        const k = fold(real);
+        if (seen.has(k)) seen.get(k).n++;
+        else {
+          const c = { real: real, from: { fake: p.fake, real: p.real }, n: 1 };
+          seen.set(k, c);
+          out.push(c);
+        }
+        break;
+      }
+    }
+    out.sort((a, b) => b.n - a.n);
+    return out.map((c) => ({ real: c.real, from: c.from }));
+  }
+
+  /**
+   * Whether `text` can be marked as a pseudonym in `key`, and why not:
+   *   { ok: true, fake }  |  { ok: false, why: "empty" | "known" | "real" | "master" }
+   * "known": the key already reverses it; "real": it is one of the key's real
+   * names, which would be faked onto itself.
+   */
+  function markablePseudonym(key, text) {
+    if (!key || key.master) return { ok: false, why: "master" };
+    const fake = cleanMarked(text);
+    if (!fake || fake.length > 120) return { ok: false, why: "empty" };
+    const f = fold(fake);
+    if (((key.pairs || []).some((p) => p && fold(p.fake) === f))) return { ok: false, why: "known", fake: fake };
+    if (warnRowsOf(key).some((w) => w && fold(w.real) === f)) return { ok: false, why: "real", fake: fake };
+    return { ok: true, fake: fake };
+  }
+
+  /**
+   * `key` with `fake` -> `real` added by hand: a reversal row, a warning row
+   * for the real (unless the key warns about it already), and the pair kept
+   * under `added`. The same key back where it cannot be added (see
+   * markablePseudonym), or where `real` and `fake` are one value.
+   */
+  function addPseudonym(key, real, fake) {
+    const r = cleanMarked(real);
+    const f = cleanMarked(fake);
+    if (!r || !f || fold(r) === fold(f)) return key;
+    const list = addedOf(key);
+    const recorded = list.some((a) => fold(a.fake) === fold(f));
+    const can = markablePseudonym(key, f);
+    if (!can.ok) {
+      // Already in the rows (a re-application): only the record to keep.
+      if (can.why === "known" && !recorded && (key.pairs || []).some((p) => p && fold(p.fake) === fold(f) && fold(p.real) === fold(r)))
+        return Object.assign({}, key, { added: list.concat([{ real: r, fake: f }]) });
+      return key;
+    }
+    const lone = !/\s/.test(r);
+    const pair = { fake: f, real: r, byHand: true };
+    if (lone) pair.lone = true;
+    const out = Object.assign({}, key, {
+      pairs: (key.pairs || []).concat([pair]),
+      added: recorded ? list : list.concat([{ real: r, fake: f }]),
+    });
+    if (!(key.warn || []).some((w) => w && fold(w.real) === fold(r))) {
+      const w = { real: r, fake: f, pinned: false, cat: "", byHand: true };
+      if (lone) w.lone = true;
+      out.warn = (key.warn || []).concat([w]);
+    }
+    return out;
+  }
+
+  /** `key` with the pseudonym `fake` marked by hand taken out again. */
+  function unaddPseudonym(key, fake) {
+    const list = addedOf(key);
+    const f = fold(fake);
+    const at = list.findIndex((a) => fold(a.fake) === f);
+    if (!key || at === -1) return key;
+    const a = list[at];
+    const out = Object.assign({}, key, {
+      pairs: (key.pairs || []).filter((p) => !(p && p.byHand && fold(p.fake) === f)),
+      warn: (key.warn || []).filter((w) => !(w && w.byHand && fold(w.real) === fold(a.real) && fold(w.fake) === f)),
+    });
+    const rest = list.filter((x, i) => i !== at);
+    if (rest.length) out.added = rest;
+    else delete out.added;
+    return out;
+  }
+
+  /** The pseudonyms marked by hand in `key`: [{ real, fake }]. */
+  function addedPseudonyms(key) {
+    return addedOf(key).map((a) => ({ real: trim(a.real), fake: trim(a.fake) }));
   }
 
   // ---- a name taken out of the key by hand ----------------------------------
@@ -827,7 +986,9 @@
    * name is not.
    */
   function unfakedChanged(before, after) {
-    const sig = (k) => unfakedOf(k).map((u) => fold(u.real)).sort().join("\u0000");
+    const sig = (k) =>
+      unfakedOf(k).map((u) => fold(u.real)).sort().join("\u0000") + "\u0001" +
+      addedOf(k).map((a) => fold(a.fake) + ">" + fold(a.real)).sort().join("\u0000");
     const a = before || {};
     const b = after || {};
     for (const id of Object.keys(b)) if (a[id] && sig(a[id]) !== sig(b[id])) return true;
@@ -3022,6 +3183,11 @@
     keyInPlay,
     keyLabel,
     keepKeyFacts,
+    fakePartGuess,
+    markablePseudonym,
+    addPseudonym,
+    unaddPseudonym,
+    addedPseudonyms,
     unfakeKey,
     refakeKey,
     unfakedNames,

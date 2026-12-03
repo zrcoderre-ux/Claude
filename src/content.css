@@ -1921,6 +1921,18 @@ html.cum-ctx-reading [data-base-ui-popup-backdrop] {
 .cum-pseudo-menu-label { display: block; font-weight: 600; }
 .cum-pseudo-menu-sub { display: block; font-size: 12px; opacity: 0.72; }
 .cum-pseudo-menu-foot { padding: 5px 9px 4px; font-size: 11px; opacity: 0.55; border-top: 1px solid rgba(0, 0, 0, 0.08); margin-top: 3px; }
+/* A word in a message marked as a pseudonym, its real name typed in. */
+.cum-pseudo-mark-input {
+  display: block; width: calc(100% - 12px); margin: 2px 6px 6px; box-sizing: border-box;
+  font: inherit; padding: 6px 8px; border-radius: 7px; color: inherit; background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+.cum-pseudo-mark-row { display: flex; gap: 6px; justify-content: flex-end; padding: 0 6px 4px; }
+.cum-pseudo-mark-add, .cum-pseudo-mark-cancel {
+  font: inherit; border-radius: 7px; padding: 4px 10px; cursor: pointer; color: inherit;
+  background: none; border: 1px solid rgba(0, 0, 0, 0.2);
+}
+.cum-pseudo-mark-add { font-weight: 700; background: #c96442; border-color: #c96442; color: #fff; }
 .cum-pseudo-unfake-note {
   position: fixed; z-index: 2147483646; left: 50%; bottom: 24px; transform: translateX(-50%);
   display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px));
@@ -1939,6 +1951,7 @@ html.cum-ctx-reading [data-base-ui-popup-backdrop] {
   .cum-pseudo-menu { background: #2a2925; color: #f0efea; border-color: rgba(255, 255, 255, 0.16); }
   .cum-pseudo-menu-item:hover:not([disabled]), .cum-pseudo-menu-item:focus-visible { background: rgba(255, 255, 255, 0.1); }
   .cum-pseudo-menu-foot { border-top-color: rgba(255, 255, 255, 0.1); }
+  .cum-pseudo-mark-input, .cum-pseudo-mark-cancel { border-color: rgba(255, 255, 255, 0.25); }
 }
 
 /* The as-you-type prompt at the caret: space or → swaps the real name. */

@@ -97,6 +97,9 @@ than inline in the wiring.
   loader must store a fresh parse through `P.keepKeyFacts`, which takes the
   removed rows out again; a loader that writes `parseKey`'s answer straight
   into the library silently brings the removed name back and it is faked again.
+  The same holds for a pseudonym ADDED by hand (`added`, `P.addPseudonym`, a
+  selection right-clicked in a message): `keepKeyFacts` lays those pairs back
+  over the fresh parse before it takes the removed names out.
 - **claude.ai's DOM and API shapes are unversioned.** Match button labels exactly,
   guard every parse, and keep the heuristics in a tested pure module so a shape
   change is a small edit rather than an investigation.

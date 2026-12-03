@@ -3350,11 +3350,52 @@ messages show what Claude wrote (the fake) again, and you can type the real
 value and send it as itself.
 
 **Shift + right-click** is the browser's own menu, and so is a right-click
-anywhere that is not on a real name. A Lexis or Westlaw report in the draft
+anywhere that is not on a real name (or, in a message, on a [selected
+pseudonym](#select-a-word-in-a-message-to-mark-it-as-a-pseudonym)). A Lexis or Westlaw report in the draft
 gets no menu, because nothing in it is faked. The decisions live in
 `src/pseudo.js`: `P.unfakeKey`, `P.refakeKey` and `P.keepKeyFacts` for the key, and
 `P.shiftSpots`, `P.maskSpots` and `P.spanAtOffset` for the occurrence
 (`test/unfake.test.js`). The menu is in `src/pseudo-view.js`.
+
+### Select a word in a message to mark it as a pseudonym
+
+Claude often shortens a party's fake the way a brief shortens the real name:
+the key binds `Burger King, Inc.` to `Whopper Corp`, and the reply says
+`Whopper argues…`. `Whopper` alone is in no row, so the chat shows it as
+written and nothing tells you it is Burger King. **Select the word in the
+message and right-click it.** The menu reads what you selected against the
+attached key's fakes, and when it is a piece of one, it offers the matching
+piece of the real name:
+
+- **Mark "Whopper" as the pseudonym of "Burger"**, with *Part of "Whopper
+  Corp", the pseudonym of "Burger King, Inc."* beneath it. One click adds the
+  pair to the key. The piece is taken by position: a fake with as many words
+  as its real name gives the same words (`Whopper` → `Burger`, `Delta
+  Freight` → `Acme Shipping`); otherwise the first word gives the first word
+  and the last gives the last. A trailing comma and a possessive are left
+  off. Several fakes can contain the same word, so up to three guesses
+  are listed.
+- **…of another name** (or **Mark "…" as a pseudonym…** when no fake
+  contains it) opens a box to type the real name yourself.
+- **Copy**, since the menu replaced the browser's.
+
+From then on the messages show `Burger` where Claude wrote `Whopper`, `Burger`
+typed in a draft is faked as `Whopper` at the send, and the send gate warns of
+it like any other real name. A one-word real name is faked only when it is
+capitalised, as the key's own one-word names are, so `burger` in a sentence
+is left alone. The notice that confirms the mark has **Undo**. The selection
+must sit on one line of one message and be at most six words, and nothing is
+offered for a word the key already knows, a word that is itself a real name,
+or the master key (distilled from many cases, it takes no hand edits).
+
+The pair lives on the library entry (`added`), not in
+`pseudonym_key.xlsx`: loading the same case's key again keeps it, because
+`P.keepKeyFacts` lays the hand-added pairs back over the fresh parse before
+it takes the hand-removed names out. The [key button](#the-key-button)'s
+panel lists them under *Pseudonyms added here by hand*, each with
+**Remove**. The decisions are `P.fakePartGuess`, `P.markablePseudonym`,
+`P.addPseudonym` and `P.unaddPseudonym` in `src/pseudo.js`
+(`test/pseudo.test.js`); the menu is in `src/pseudo-view.js`.
 
 ### A long paste is read before it lands
 

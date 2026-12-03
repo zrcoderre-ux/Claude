@@ -3264,6 +3264,7 @@
       b.className = "cum-pseudo-unfake-undo";
       b.textContent = "Undo";
       b.addEventListener("click", async () => {
+        if (undo.run) return showUnfakeNote(await undo.run(), null);
         const ok = await changeKey(undo.id, (k) => P.refakeKey(k, undo.real));
         showUnfakeNote(
           ok ? "“" + undo.real + "” is back in the key, and faked again." : "Could not put “" + undo.real + "” back — open the Key panel.",
@@ -3356,6 +3357,171 @@
     placeMenu(m, x, y);
   }
 
+  // ---- a word in a message marked as a pseudonym ----------------------------
+  //
+  // Claude writes a party by a piece of its fake the key has no row for
+  // ("Whopper", of "Whopper Corp", Burger King's fake), and the chat shows the
+  // fake. Select it in the message and right-click (the owner, December 2026:
+  // "I should be able to highlight a word and indicate that it is a
+  // pseudonym. ... If it is part of an existing psuedonym, it should fill in
+  // automatically"). The menu offers the real name read off the fake it is a
+  // piece of (P.fakePartGuess: "Burger") in one click, any other real name
+  // typed in, and Copy, since the right-click on a selection is taken over.
+  // Added with P.addPseudonym to the attached case key; Undo on the notice,
+  // or the Key panel's list. Only a short selection on one line, inside a
+  // message, with a case key attached; Shift+right-click is the browser's.
+
+  const MARK_MAX_WORDS = 6;
+
+  function selectionToMark(x, y) {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const text = String(sel.toString() || "").trim();
+    if (!text || /[\r\n]/.test(text) || text.split(/\s+/).length > MARK_MAX_WORDS) return null;
+    const range = sel.getRangeAt(0);
+    const c = range.commonAncestorContainer;
+    const host = c && (c.nodeType === 1 ? c : c.parentElement);
+    if (!host || !host.closest(MSG_SEL)) return null;
+    const on = Array.from(range.getClientRects()).some(
+      (b) => x >= b.left - 2 && x <= b.right + 2 && y >= b.top - 2 && y <= b.bottom + 2
+    );
+    return on ? { text: text } : null;
+  }
+
+  function copySelection(text) {
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (e) {
+      ok = false;
+    }
+    if (!ok && navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+  }
+
+  async function markPseudonym(fake, real) {
+    const id = removableKeyId();
+    if (!id) return;
+    const label = keyName(keys[id]);
+    const ok = await changeKey(id, (k) => P.addPseudonym(k, real, fake));
+    try {
+      window.getSelection().removeAllRanges();
+    } catch (e) {
+      /* nothing selected */
+    }
+    showUnfakeNote(
+      ok
+        ? "“" + fake + "” is now the pseudonym of “" + real + "” in " + label + ": the chat shows “" + real +
+            "”, and “" + real + "” is faked as “" + fake + "” when you send it."
+        : "“" + fake + "” could not be added to " + label + " — nothing was changed.",
+      ok
+        ? {
+            run: async () =>
+              (await changeKey(id, (k) => P.unaddPseudonym(k, fake)))
+                ? "“" + fake + "” is out of the key again."
+                : "Could not take “" + fake + "” out — open the Key panel.",
+          }
+        : null
+    );
+  }
+
+  function showMarkMenu(marked, x, y) {
+    closeMenu();
+    const m = document.createElement("div");
+    m.className = "cum-pseudo-menu";
+    m.setAttribute("role", "menu");
+    const head = document.createElement("div");
+    head.className = "cum-pseudo-menu-head";
+    head.textContent = "“" + marked.text + "” — selected";
+    m.appendChild(head);
+    const id = removableKeyId();
+    const key = id ? keys[id] : null;
+    const can = P.markablePseudonym ? P.markablePseudonym(key, marked.text) : { ok: false, why: "master" };
+    if (!id || !can.ok) {
+      const why =
+        !id || can.why === "master"
+          ? "Only an attached case key can take a pseudonym; the master key cannot."
+          : can.why === "known"
+          ? "The key already has “" + can.fake + "”."
+          : can.why === "real"
+          ? "“" + can.fake + "” is one of the key's real names."
+          : "Select the name alone.";
+      m.appendChild(menuItem("Mark as a pseudonym", why, () => {}, true));
+    } else {
+      const fake = can.fake;
+      const guesses = (P.fakePartGuess ? P.fakePartGuess(key, fake) : []).slice(0, 3);
+      for (const g of guesses)
+        m.appendChild(
+          menuItem(
+            "Mark “" + fake + "” as the pseudonym of “" + g.real + "”",
+            "Part of “" + g.from.fake + "”, the pseudonym of “" + g.from.real + "”.",
+            () => markPseudonym(fake, g.real)
+          )
+        );
+      m.appendChild(
+        menuItem(
+          guesses.length ? "…of another name" : "Mark “" + fake + "” as a pseudonym…",
+          guesses.length ? "Type the real name it stands for." : "No pseudonym in the key contains it: type the real name it stands for.",
+          () => showMarkInput(fake, "", x, y)
+        )
+      );
+    }
+    m.appendChild(menuItem("Copy", "", () => copySelection(marked.text)));
+    placeMenu(m, x, y);
+  }
+
+  function showMarkInput(fake, prefill, x, y) {
+    closeMenu();
+    const m = document.createElement("div");
+    m.className = "cum-pseudo-menu cum-pseudo-mark";
+    m.setAttribute("role", "dialog");
+    const head = document.createElement("div");
+    head.className = "cum-pseudo-menu-head";
+    head.textContent = "“" + fake + "” is the pseudonym of:";
+    m.appendChild(head);
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "cum-pseudo-mark-input";
+    input.placeholder = "The real name";
+    input.value = prefill || "";
+    m.appendChild(input);
+    const row = document.createElement("div");
+    row.className = "cum-pseudo-mark-row";
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "cum-pseudo-mark-add";
+    add.textContent = "Add to the key";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "cum-pseudo-mark-cancel";
+    cancel.textContent = "Cancel";
+    row.appendChild(add);
+    row.appendChild(cancel);
+    m.appendChild(row);
+    const go = () => {
+      const real = input.value.trim();
+      if (!real) return input.focus();
+      closeMenu();
+      markPseudonym(fake, real);
+    };
+    add.addEventListener("click", go);
+    cancel.addEventListener("click", closeMenu);
+    // The page's own shortcuts are not to see what is typed here.
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        go();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closeMenu();
+      }
+    });
+    for (const t of ["keypress", "keyup", "input", "paste"]) input.addEventListener(t, (e) => e.stopPropagation());
+    placeMenu(m, x, y);
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+
   function showMenu(hit, x, y) {
     closeMenu();
     const real = hit.span.real;
@@ -3415,7 +3581,19 @@
         } catch (e) {
           said = null;
         }
-        if (!said) return;
+        if (!said) {
+          let marked = null;
+          try {
+            marked = selectionToMark(ev.clientX, ev.clientY);
+          } catch (e) {
+            marked = null;
+          }
+          if (!marked) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          showMarkMenu(marked, ev.clientX, ev.clientY);
+          return;
+        }
         ev.preventDefault();
         ev.stopImmediatePropagation();
         showMessageMenu(said, ev.clientX, ev.clientY);
