@@ -4163,3 +4163,50 @@ test("only a conversation's own address counts as where a send settled", () => {
   assert.equal(W.settledOnConversation("https://claude.ai/cowork/project/" + A), false);
   assert.equal(W.settledOnConversation("https://claude.ai/new"), false);
 });
+
+test("expectedConversationGone: a recorded conversation whose address lands on a fresh composer", () => {
+  const A = "https://claude.ai/chat/11111111-2222-3333-4444-555555555555";
+  assert.equal(W.expectedConversationGone(A, "https://claude.ai/new"), "gone");
+  assert.equal(W.expectedConversationGone(A, "https://claude.ai/"), "gone");
+  assert.equal(W.expectedConversationGone(A, A), "");
+  // Another conversation is a tab that moved (leftConversation), not this.
+  assert.equal(W.expectedConversationGone(A, "https://claude.ai/chat/99999999-2222-3333-4444-555555555555"), "");
+  // A project page, a settings page, or no recorded conversation: nothing said.
+  assert.equal(W.expectedConversationGone(A, "https://claude.ai/project/11111111-2222-3333-4444-555555555555"), "");
+  assert.equal(W.expectedConversationGone(null, "https://claude.ai/new"), "");
+  assert.equal(W.expectedConversationGone("https://claude.ai/project/11111111-2222-3333-4444-555555555555", "https://claude.ai/new"), "");
+});
+
+test("conversationGone: only every request for the conversation refused as not found", () => {
+  assert.equal(W.conversationGone({ data: {} }), false);
+  assert.equal(W.conversationGone({ error: "x", tried: ["/api/organizations/o/chat_conversations/c?tree=True → HTTP 404"] }), true);
+  assert.equal(W.conversationGone({ error: "x", tried: ["/api/organizations → HTTP 200", "/api/x/chat_conversations/c → HTTP 404", "/api/y/chat_conversations/c → HTTP 410"] }), true);
+  assert.equal(W.conversationGone({ error: "x", tried: ["/api/x/chat_conversations/c → HTTP 404", "/api/y/chat_conversations/c → HTTP 403"] }), false);
+  assert.equal(W.conversationGone({ error: "the page never answered within 15s" }), false);
+  assert.equal(W.conversationGone({ error: "x", tried: ["/api/organizations → HTTP 500"] }), false);
+});
+
+test("goneConversationError names the chat and says nothing was sent", () => {
+  const e = W.goneConversationError("Drafting (A)");
+  assert.match(e, /“Drafting \(A\)”'s conversation is no longer on claude\.ai/);
+  assert.match(e, /not sent/);
+});
+
+test("caseRunCount: a case's successive runs are numbered past the highest earlier one", () => {
+  const o = { folderName: "23STCV00001 Doe v Roe", hearingDate: "2026-12-10" };
+  const runs = [
+    { id: "r1", pdfplusOrigin: { folderName: "23STCV00001 Doe v Roe", hearingDate: "2026-12-10" } },
+    { id: "r3", rerunCount: 2, pdfplusOrigin: { folderName: "23stcv00001 doe v roe", hearingDate: "2026-12-10" } },
+    { id: "x", pdfplusOrigin: { folderName: "Other", hearingDate: "2026-12-10" } },
+    { id: "y", pdfplusOrigin: { folderName: "23STCV00001 Doe v Roe", hearingDate: "2027-01-05" } },
+    { id: "z" },
+  ];
+  assert.equal(W.caseRunCount(runs, o, "new"), 3);
+  assert.equal(W.caseRunCount([], o, "new"), 0);
+  assert.equal(W.caseRunCount(runs, { folderName: "" }, "new"), 0);
+  // The run itself, already saved, does not count.
+  assert.equal(W.caseRunCount([{ id: "new", pdfplusOrigin: o }], o, "new"), 0);
+  // And the count is what the chat titles show.
+  const t = W.chatTitle({ name: "12.10.26 Doe v Roe", rerunCount: 3 }, "Drafting (A)");
+  assert.match(t, /Drafting \(A\) \(Run 4\)$/);
+});

@@ -1805,6 +1805,10 @@ async function runMember(runId, run, src, plan, opened, waveStartedAt) {
     // catch up a rename the send-time pass never made. ownsChatName tells a
     // run-opened chat from one the operator pasted in.
     firstInChat: m.firstInChat && W.ownsChatName(saved),
+    // The conversation this chat already has, which the step must find
+    // (W.expectedConversationGone): one deleted since is a failed step, not a
+    // new chat that has none of its work.
+    expectUrl: saved.url || null,
     title: naming.title,
     titleHeld: naming.held,
     codeRepo: m.firstInChat && !saved.url ? (chat.target && chat.target.codeRepo) || null : null,
@@ -2121,6 +2125,7 @@ async function driveRun(runId, opts) {
         // stays the run's to name even on a resume, so a step re-attached after
         // a worker restart can catch up a rename the send-time pass never made.
         firstInChat: step.firstInChat && W.ownsChatName(saved),
+        expectUrl: saved.url || null,
         title: naming.title,
         titleHeld: naming.held,
         codeRepo: step.firstInChat && !saved.url ? (chat.target && chat.target.codeRepo) || null : null,
@@ -2618,6 +2623,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const RQ = self.CUMPdfPlusRun;
         const origin = RQ && msg.pdfplus.origin ? RQ.originOf(msg.pdfplus.origin) : null;
         run = Object.assign({}, run, { newWindow: true, caseWindowUrl: caseUrl }, origin ? { pdfplusOrigin: origin } : {});
+        // The case's earlier runs number this one, so its chats' titles say
+        // "(Run 2)", "(Run 3)" rather than repeat the last run's (W.caseRunCount).
+        if (origin) {
+          const count = W.caseRunCount(await readRuns(), origin, run.id);
+          if (count > 0) run = Object.assign({}, run, { rerunCount: count });
+        }
         let home = caseUrl ? await caseEcourtWindow(caseUrl) : null;
         // A Next run: the window of the chat it was asked from.
         if (home == null && typeof msg.pdfplus.homeWindow === "number") {
