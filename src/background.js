@@ -1243,7 +1243,15 @@ async function groupRunTab(run, tab) {
       await chrome.tabs.group({ tabIds: tab.id, groupId });
       return;
     }
-    groupId = await chrome.tabs.group({ tabIds: tab.id });
+    // In the tab's OWN window. Without createProperties.windowId Chrome makes
+    // the group in the current window — the one you last used — and moves the
+    // tab into it: every run's first chat was opened in the case's window and
+    // then carried off to whichever window had focus, another case's run window
+    // as often as not (the owner, 2026-12-04: "Claude runs are still starting
+    // in the same windows as other cases' claude runs"; the diagnostics showed
+    // step.tab in the run's window and step.dispatch, seconds later, in another).
+    if (typeof tab.windowId !== "number") return;
+    groupId = await chrome.tabs.group({ tabIds: tab.id, createProperties: { windowId: tab.windowId } });
     const keysRes = await get("cum_pseudo_keys");
     await chrome.tabGroups.update(groupId, {
       title: W.tabGroupTitle(run, keysRes.cum_pseudo_keys || {}),

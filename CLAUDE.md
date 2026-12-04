@@ -51,6 +51,11 @@ than inline in the wiring.
   `alarms.create` re-arms on every restart and a period longer than that will
   never fire. Check `alarms.get` first and only create when it's missing or on the
   wrong cadence (see `ensureStatusAlarm`).
+- **`chrome.tabs.group` without `createProperties.windowId` MOVES the tab.**
+  A new group is made in the current window (the one last focused), and the
+  tab goes with it. Every call that makes a group names the tab's own window
+  (`groupRunTab`); leaving it out sent every run's first chat into whichever
+  window the user had in front — another case's run window, as often as not.
 - **An automation that fails to act must fail LOUDLY, not silently.** A scheduled
   send that quietly never leaves is worse than one that errors. Every gate that
   can hold a job needs a ceiling, a manual override, and a fail-open path when
