@@ -11,7 +11,8 @@
  * What this driver borrows from src/composer.js is only what is either
  * surface-agnostic mechanics (sleep, robustClick, menu open/close, visibility)
  * or has been confirmed working on Cowork itself:
- *   - the Chat/Cowork toggle (selectSurface — built for and proved on Cowork),
+ *   - (the Chat/Cowork toggle, selectSurface, is no longer set: claude.ai
+ *     merged the two and there is nothing to choose),
  *   - the approval control's FINDERS (findApprovalTrigger/currentApproval —
  *     the label read is also part of surface evidence); the SWITCHING lives
  *     here, with a why on every exit, after a live run failed it with a bare
@@ -1087,7 +1088,10 @@
     // page is neither — a composer whose address is already Cowork and
     // already the project.
     const onProjectPage = !!K.projectIdFromUrl(location.href);
-    const onHome = !onProjectPage && !!C.findSurfaceGroup();
+    // A composer for a conversation not started yet — the home, /new, /cowork —
+    // read off the address (the old Surface toggle is no longer a sign of it).
+    const onHome =
+      !onProjectPage && (/^\/(?:new|cowork)?\/?$/.test(location.pathname) || !!C.findSurfaceGroup());
     // The approval mode: the job's own, else the popup's default. Cowork does
     // not keep the mode between sessions, so a send that says nothing lands
     // on whatever claude.ai chose — which is why the default exists.
@@ -1118,10 +1122,6 @@
     if (onSession && project && !projectId)
       notes.push("project not chosen — this page is already inside a conversation");
 
-    // What the toggle was on before we touched it, for the note a changed
-    // account-wide preference owes the user.
-    let surfaceWas = "";
-
     for (const phase of phases) {
       why = halted();
       if (why) return standDown(why);
@@ -1136,19 +1136,6 @@
               " — not sent: a message that lands outside its project is worse than one that waits"
           );
         say("project", which + " (" + r.why + ")");
-      } else if (phase === "surface") {
-        try {
-          surfaceWas = C.currentSurface();
-        } catch (e) {
-          surfaceWas = "";
-        }
-        const r = await C.selectSurface("cowork");
-        if (r !== "ok")
-          return fail("could not put the composer on Cowork (" + C.surfaceWhy() + ")");
-        if (surfaceWas === "cowork") surfaceWas = "";
-        say("surface", surfaceWas ? "switched from " + surfaceWas : "on Cowork");
-        // Switching re-renders the composer; a handle held across it is stale.
-        editor = (await C.waitFor(C.findEditor, 15000)) || editor;
       } else if (phase === "approval") {
         let target = approval;
         let from = approvalFrom;
@@ -1278,8 +1265,6 @@
           if (ev) {
             say("send", ev);
             notes.push(story());
-            const left = surfaceWas ? K.surfaceLeftNote(surfaceWas, false) : "";
-            if (left) notes.push(left);
             return { ok: true, notes: notes };
           }
         }
@@ -1305,8 +1290,6 @@
         if (ev2) {
           say("send", ev2 + " (via Enter)");
           notes.push(story());
-          const left = surfaceWas ? K.surfaceLeftNote(surfaceWas, false) : "";
-          if (left) notes.push(left);
           return { ok: true, notes: notes };
         }
         return fail(

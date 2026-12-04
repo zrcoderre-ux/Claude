@@ -651,7 +651,7 @@ test("a Cowork send on the composer home runs every phase it was asked for, in o
       files: true,
       text: true,
     }),
-    ["surface", "approval", "project", "model", "attach", "prompt", "send"]
+    ["approval", "project", "model", "attach", "prompt", "send"]
   );
 });
 
