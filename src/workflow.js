@@ -1924,12 +1924,31 @@
 
   // Which case a run is for: its case folder, else its eCourt case; "" for a
   // run that is not for a case.
+  // The case number first (the owner, 2026-12-04: "Claude runs are still
+  // starting in the same windows as other cases' claude runs"): two hearings
+  // in one case, with folders named apart, are still the one case.
   function runCaseKey(run) {
     const o = (run && run.pdfplusOrigin) || {};
+    const num = trimmed(o.caseNumber).replace(/\s+/g, "").toUpperCase();
+    if (/^[A-Z0-9-]{5,}$/.test(num) && /\d/.test(num)) return "case:" + num;
     const folder = trimmed(o.folderName).toLowerCase();
     if (folder) return "folder:" + folder;
     const cw = caseWindowUrl((run && run.caseWindowUrl) || "");
     return cw ? "ecourt:" + cw.toLowerCase() : "";
+  }
+
+  // Every conversation a run NOT of this case has recorded: another case's,
+  // or a run for no case at all. A window showing one is never this case's.
+  function foreignConversations(runs, key) {
+    const out = [];
+    for (const r of runs || []) {
+      if (!r || runCaseKey(r) === key) continue;
+      for (const id of Object.keys(r.chats || {})) {
+        const u = trimmed(r.chats[id] && r.chats[id].url);
+        if (u && stepConversation(u) && out.indexOf(u) === -1) out.push(u);
+      }
+    }
+    return out;
   }
 
   // Every conversation any run of this case has recorded.
@@ -1954,14 +1973,21 @@
    * documents, an extension page or a blank tab — with at least one of the
    * case's conversations or eCourt pages among them. A Claude conversation
    * that is not this case's, or any other site, and it is not.
-   * opts: { caseUrl, convs, same(a, b), made }.
+   * Before any of that: a window showing a conversation another case's run
+   * recorded (opts.foreign) is never this case's, whoever opened it and
+   * whatever eCourt page it shows (the owner, 2026-12-04: "Claude runs are
+   * still starting in the same windows as other cases' claude runs" — a case's
+   * eCourt page in another case's run window made it pass as this case's).
+   * opts: { caseUrl, convs, foreign, same(a, b), made }.
    */
   function windowFitsCase(urls, opts) {
     const o = opts || {};
     const list = (urls || []).map((u) => String(u || "")).filter(Boolean);
+    const same = typeof o.same === "function" ? o.same : (a, b) => a === b;
+    const foreign = o.foreign || [];
+    if (foreign.length && list.some((u) => stepConversation(u) && foreign.some((f) => f && same(u, f)))) return false;
     if (o.made) return true;
     if (o.caseUrl && isCaseWindow(list, o.caseUrl)) return true;
-    const same = typeof o.same === "function" ? o.same : (a, b) => a === b;
     const convs = o.convs || [];
     const ours = (u) => convs.some((c) => c && same(u, c));
     let anchor = false;
@@ -4202,6 +4228,7 @@
     showChatsPlan,
     runCaseKey,
     caseConversations,
+    foreignConversations,
     windowFitsCase,
     distinctPseudoKeys,
     rekeyPlan,

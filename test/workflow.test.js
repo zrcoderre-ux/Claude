@@ -4224,6 +4224,26 @@ test("runCaseKey and caseConversations: a case's runs by their folder, else thei
   assert.deepEqual(W.caseConversations([a], ""), []);
 });
 
+test("runCaseKey: the case number first, so one case's folders named apart are one case", () => {
+  const a = { pdfplusOrigin: { folderName: "23STCV00001 Doe demurrer", caseNumber: "23STCV00001" } };
+  const b = { pdfplusOrigin: { folderName: "Doe v Roe MSJ", caseNumber: " 23stcv00001 " } };
+  const c = { pdfplusOrigin: { folderName: "23STCV00001 Doe demurrer", caseNumber: "24STCV00002" } };
+  assert.equal(W.runCaseKey(a), "case:23STCV00001");
+  assert.equal(W.runCaseKey(a), W.runCaseKey(b));
+  assert.notEqual(W.runCaseKey(a), W.runCaseKey(c));
+  assert.equal(W.runCaseKey({ pdfplusOrigin: { folderName: "Doe", caseNumber: "" } }), "folder:doe");
+});
+
+test("foreignConversations: every other case's chats, and those of runs for no case", () => {
+  const u = (n) => "https://claude.ai/chat/" + n + "1111111-2222-3333-4444-555555555555";
+  const runs = [
+    { pdfplusOrigin: { folderName: "A", caseNumber: "23STCV00001" }, chats: { A: { url: u(1) }, B: { url: "https://claude.ai/new" } } },
+    { pdfplusOrigin: { folderName: "B", caseNumber: "24STCV00002" }, chats: { A: { url: u(2) } } },
+    { chats: { A: { url: u(3) } } },
+  ];
+  assert.deepEqual(W.foreignConversations(runs, W.runCaseKey(runs[0])), [u(2), u(3)]);
+});
+
 test("windowFitsCase: the case's own window, never your everyday Claude window", () => {
   const mine = "https://claude.ai/chat/11111111-2222-3333-4444-555555555555";
   const other = "https://claude.ai/chat/99999999-2222-3333-4444-555555555555";
@@ -4239,4 +4259,12 @@ test("windowFitsCase: the case's own window, never your everyday Claude window",
   // …unless a run of the case opened it.
   assert.equal(W.windowFitsCase(["https://claude.ai/new"], Object.assign({ made: true }, opts)), true);
   assert.equal(W.windowFitsCase([], opts), false);
+  // Another case's chats there: never its own, not even with the case's eCourt
+  // page in it, nor where a run of the case opened it (the owner, 2026-12-04).
+  const ecourt = "https://civil.lacourt.org/ecourt/ecms/case?id=111";
+  const theirs = Object.assign({}, opts, { foreign: [other], caseUrl: ecourt });
+  assert.equal(W.windowFitsCase([other, ecourt], theirs), false);
+  assert.equal(W.windowFitsCase([ecourt, "https://claude.ai/new"], theirs), true);
+  assert.equal(W.windowFitsCase([other, mine], Object.assign({ made: true }, theirs)), false);
+  assert.equal(W.windowFitsCase([mine, "https://claude.ai/new"], Object.assign({ made: true }, theirs)), true);
 });
