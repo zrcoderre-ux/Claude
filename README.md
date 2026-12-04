@@ -2163,6 +2163,26 @@ becomes the run's window, rather than going back to the window it started in,
 which for a run in your own window is the one in front (`W.runChatsWindow`).
 While the run's recorded window still holds any of its chats, nothing changes.
 
+**A run for a case uses only the case's own window.** For a run set up from
+PDF+ or by Next run, "where its chats are now" counts only when that window is
+the case's own (`W.windowFitsCase`). Your everyday Claude window, with one of
+the case's chats opened in it from a link or the sidebar, does not count. The
+same test applies to Next run, which used to put the new run in whatever
+window it was pressed in, and to **Open chats**. A window is the case's own
+when it is one of these:
+
+- the case's eCourt window;
+- a window a run of the case opened;
+- a window holding nothing but the case's chats (from any of its runs), fresh
+  composers, the case's eCourt pages, extension pages and blank tabs.
+
+A Claude conversation from anything else, or another site, rules a window out.
+Its chats already open elsewhere stay where they are and the run goes on in
+them. Only a new chat is placed, in this order: the case's eCourt window, then
+a window an earlier run of the case is in, then a new window. Diagnostics
+records each choice (`window.pick`) and each window turned down
+(`window.refused`).
+
 **A run's chats sit in a tab group**, whichever window they open in — at run
 start, as each step opens its conversation, and again when **Open chats**
 brings them back. The group is named and colored **for the case**, the way
@@ -2360,7 +2380,9 @@ disposes of it when you've read them.
 **Open chats** brings a run's conversations back: it raises that run's window if
 it still has one (adding back any tab you closed). If that window is gone but
 one of its chats is open in another window (opened from PDF+'s Home, say), the
-others open beside it in that window, and none twice (`showChatsPlan`); only if
+others open beside it in that window, and none twice (`showChatsPlan`) — for a
+case's run, only if that window is the case's own (else the case's own window
+gets them, or a new one); only if
 none is open anywhere do they all open in a new window. A run that adopts a
 window this way keeps using it for later steps. This is the only place a run's window is given focus —
 everywhere else it stays behind what you're doing.

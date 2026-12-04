@@ -1276,17 +1276,33 @@ async function groupRunChats(run, windowId) {
 async function runTab(run, url, canReuse) {
   let windowId = typeof run.windowId === "number" ? run.windowId : null;
   if (windowId != null && !(await windowExists(windowId))) windowId = null;
+  // A run for a case uses only a window that is the case's own
+  // (W.windowFitsCase): never your everyday Claude window, even where one of
+  // its chats has been opened there, and even where the run once recorded it.
+  const caseKey = W.runCaseKey(run);
+  const fits = await caseWindowTest(caseKey, run.caseWindowUrl);
+  if (windowId != null && fits && !(await fits(windowId))) {
+    diag("window.refused", { run: run.id, windowId: windowId, why: "recorded window is not the case's own" });
+    windowId = null;
+  }
   // Where the run's chats are NOW, if they have left the window it recorded
   // (W.runChatsWindow: moved out from behind your tab by cum-show-tab, into a
   // case's window by E-Court Suite, or dragged): a new chat joins them there,
-  // and the caller makes that the run's window (withWindow).
+  // and the caller makes that the run's window (withWindow) — for a case's
+  // run, only where that window is the case's own.
   const follow = await runChatsHome(run, windowId);
-  if (follow != null) windowId = follow;
+  if (follow != null) {
+    if (!fits || (await fits(follow))) windowId = follow;
+    else diag("window.refused", { run: run.id, windowId: follow, why: "a chat of the run is open there, but the window is not the case's own" });
+  }
   // A run set up from PDF+ for a case (run.caseWindowUrl): its chats go into
   // the window the case's eCourt page is open in, if one is, as a tab of
   // each, rather than a window of their own (the owner, November 2026: a
   // case's Claude run and its eCourt page share one window).
   if (windowId == null && run.newWindow && run.caseWindowUrl) windowId = await caseEcourtWindow(run.caseWindowUrl);
+  // Else a window that is already the case's (an earlier run's).
+  if (windowId == null && fits && run.newWindow) windowId = await caseHomeWindow(fits);
+  diag("window.pick", { run: run.id, windowId: windowId, caseRun: !!caseKey, newWindow: !!run.newWindow });
 
   // Sharing a window rather than opening one. Everything the isolated window
   // gave for free has to be given up deliberately here: nothing is resized (the
@@ -1353,6 +1369,7 @@ async function runTab(run, url, canReuse) {
         await ensureOptionsTab(win.id);
       }
       const tab = win && win.tabs && win.tabs[0];
+      if (win && win.id != null) await noteCaseWindow(win.id, caseKey);
       if (tab) await groupRunTab(run, tab);
       return tab ? { tab, windowId: win.id, created: true } : { tab: null, windowId: null };
     } catch (e) {
@@ -1379,6 +1396,68 @@ async function runTab(run, url, canReuse) {
   } catch (e) {
     return { tab: null, windowId };
   }
+}
+
+// ---- a case's own window (W.windowFitsCase) ---------------------------------
+//
+// Windows a run of a case opened, by window id → the case (W.runCaseKey). In
+// session storage because a window id means nothing after a restart.
+const CASE_WINDOWS_KEY = "cum_wf_case_windows";
+async function madeCaseWindows() {
+  try {
+    return (await chrome.storage.session.get(CASE_WINDOWS_KEY))[CASE_WINDOWS_KEY] || {};
+  } catch (e) {
+    return {};
+  }
+}
+async function noteCaseWindow(windowId, key) {
+  if (windowId == null || !key) return;
+  try {
+    const had = await madeCaseWindows();
+    if (had[windowId] === key) return;
+    await chrome.storage.session.set({ [CASE_WINDOWS_KEY]: Object.assign({}, had, { [windowId]: key }) });
+  } catch (e) {
+    /* the window is still recognised by what it holds */
+  }
+}
+// A test for "is this window the case's own?", for a run (or the case key and
+// eCourt address of one being made). null for a run that is not for a case:
+// it goes where it always went.
+async function caseWindowTest(key, caseUrl) {
+  if (!key) return null;
+  const convs = W.caseConversations(await readRuns(), key);
+  const made = await madeCaseWindows();
+  return async (winId) => {
+    if (winId == null) return false;
+    try {
+      const w = await chrome.windows.get(winId);
+      if (!w || w.type !== "normal" || w.incognito) return false;
+    } catch (e) {
+      return false;
+    }
+    const urls = (await tabsInWindow(winId)).map((t) => (t && (t.url || t.pendingUrl)) || "");
+    const ok = W.windowFitsCase(urls, {
+      caseUrl: caseUrl || "",
+      convs: convs,
+      same: (a, b) => J.sameConversationUrl(a, b),
+      made: made[winId] === key,
+    });
+    return ok;
+  };
+}
+// Another window that is already the case's own (an earlier run's, say), or null.
+async function caseHomeWindow(fits) {
+  if (!fits) return null;
+  let wins = [];
+  try {
+    wins = await chrome.windows.getAll({ windowTypes: ["normal"] });
+  } catch (e) {
+    wins = [];
+  }
+  // The one you looked at last first.
+  wins.sort((a, b) => (b.focused ? 1 : 0) - (a.focused ? 1 : 0));
+  for (const w of wins) if (w && !w.incognito && (await fits(w.id))) return w.id;
+  return null;
 }
 
 // The ordinary window holding the run's chats (W.runChatsWindow), or null.
@@ -1547,7 +1626,13 @@ async function stepTab(run, savedUrl, chat, chatId) {
       // (A discarded one is reloaded by sendStep, as anywhere else.)
       // The run's own window stays its home here; a NEW chat follows the
       // run's chats to where they are now (runTab, runChatsHome).
-      const home = typeof run.windowId === "number" ? run.windowId : known.windowId;
+      let home = typeof run.windowId === "number" ? run.windowId : known.windowId;
+      // A case's run does not take up the window its chat happens to be
+      // open in unless that window is the case's own.
+      if (home === known.windowId && run.windowId !== known.windowId) {
+        const fits = await caseWindowTest(W.runCaseKey(run), run.caseWindowUrl);
+        if (fits && !(await fits(home))) home = typeof run.windowId === "number" ? run.windowId : null;
+      }
       diag("step.tab", { run: run.id, chat: chatId, url: savedUrl, how: "the tab this run opened for it", tabId: known.id, tabUrl: known.url, windowId: home });
       return { tab: known, windowId: home };
     }
@@ -2737,21 +2822,32 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           if (count > 0) run = Object.assign({}, run, { rerunCount: count });
         }
         let home = caseUrl ? await caseEcourtWindow(caseUrl) : null;
-        // A Next run: the window of the chat it was asked from.
+        const caseKey = W.runCaseKey(run);
+        const fits = await caseWindowTest(caseKey, caseUrl);
+        // A Next run: the window of the chat it was asked from — when that
+        // window is the case's own. Pressed in a chat you opened in your
+        // everyday window, it is not, and the run does not go there.
         if (home == null && typeof msg.pdfplus.homeWindow === "number") {
           try {
             const w = await chrome.windows.get(msg.pdfplus.homeWindow);
-            if (w && w.type === "normal") home = w.id;
+            if (w && w.type === "normal" && (!fits || (await fits(w.id)))) home = w.id;
+            else if (w) diag("window.refused", { run: run.id, windowId: w.id, why: "Next run was pressed in a window that is not the case's own" });
           } catch (e) {
             /* closed since */
           }
         }
+        // Else a window that is already the case's (an earlier run's).
+        if (home == null && fits) home = await caseHomeWindow(fits);
         if (home == null && sender && sender.tab && typeof sender.tab.windowId === "number") {
           const base = chrome.runtime.getURL("src/options.html");
           const inIt = await tabsInWindow(sender.tab.windowId);
           if (inIt.length && inIt.every((t) => t && (t.url || t.pendingUrl || "").indexOf(base) === 0)) home = sender.tab.windowId;
         }
-        if (home != null) run = W.withWindow(run, home);
+        if (home != null) {
+          run = W.withWindow(run, home);
+          await noteCaseWindow(home, caseKey);
+        }
+        diag("window.pick", { run: run.id, windowId: home, caseRun: !!caseKey, stage: "run created" });
       }
       // Told at the door rather than an hour later, for a run going out NOW. A
       // run being QUEUED is left alone deliberately: its key is attached in the
@@ -3450,6 +3546,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       let allTabs = [];
       try { allTabs = await chrome.tabs.query({}); } catch (e) { allTabs = []; }
       const plan = W.showChatsPlan(urls, allTabs, (a, b) => J.sameConversationUrl(a, b));
+      // A case's run takes up only a window that is the case's own; your
+      // everyday window, holding one of its chats, is not (and the run's
+      // chats then open in a window of their own, below).
+      if (plan.windowId != null) {
+        const fits = await caseWindowTest(W.runCaseKey(run), run.caseWindowUrl);
+        if (fits && !(await fits(plan.windowId))) {
+          diag("window.refused", { run: run.id, windowId: plan.windowId, why: "Open chats: a chat is open there, but the window is not the case's own" });
+          // The case's own window instead, where one is open: the chats it
+          // lacks open there.
+          const home =
+            (run.caseWindowUrl ? await caseEcourtWindow(run.caseWindowUrl) : null) ?? (await caseHomeWindow(fits));
+          plan.windowId = home;
+          if (home != null) {
+            const there = (await tabsInWindow(home)).map((t) => (t && (t.url || t.pendingUrl)) || "");
+            plan.open = urls.filter((u) => !there.some((x) => J.sameConversationUrl(x, u)));
+          }
+        }
+      }
       if (plan.windowId != null) {
         for (const u of plan.open) {
           try {

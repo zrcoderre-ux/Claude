@@ -4210,3 +4210,33 @@ test("caseRunCount: a case's successive runs are numbered past the highest earli
   const t = W.chatTitle({ name: "12.10.26 Doe v Roe", rerunCount: 3 }, "Drafting (A)");
   assert.match(t, /Drafting \(A\) \(Run 4\)$/);
 });
+
+test("runCaseKey and caseConversations: a case's runs by their folder, else their eCourt case", () => {
+  const a = { id: "1", pdfplusOrigin: { folderName: "23STCV00001 Doe" }, chats: { A: { url: "https://claude.ai/chat/11111111-2222-3333-4444-555555555555" } } };
+  const b = { id: "2", pdfplusOrigin: { folderName: "23stcv00001 doe" }, chats: { B: { url: "https://claude.ai/chat/22222222-2222-3333-4444-555555555555" } } };
+  const c = { id: "3", pdfplusOrigin: { folderName: "Other" }, chats: { A: { url: "https://claude.ai/chat/33333333-2222-3333-4444-555555555555" } } };
+  assert.equal(W.runCaseKey(a), W.runCaseKey(b));
+  assert.equal(W.runCaseKey({}), "");
+  assert.deepEqual(W.caseConversations([a, b, c], W.runCaseKey(a)), [
+    "https://claude.ai/chat/11111111-2222-3333-4444-555555555555",
+    "https://claude.ai/chat/22222222-2222-3333-4444-555555555555",
+  ]);
+  assert.deepEqual(W.caseConversations([a], ""), []);
+});
+
+test("windowFitsCase: the case's own window, never your everyday Claude window", () => {
+  const mine = "https://claude.ai/chat/11111111-2222-3333-4444-555555555555";
+  const other = "https://claude.ai/chat/99999999-2222-3333-4444-555555555555";
+  const opts = { convs: [mine], same: (x, y) => x.split("?")[0] === y.split("?")[0] };
+  // Only the case's chats, a fresh composer and Options: its own.
+  assert.equal(W.windowFitsCase([mine, "https://claude.ai/new", "chrome-extension://abcdefghijklmnopabcdefghijklmnop/src/options.html"], opts), true);
+  // One of its chats sitting among your other chats: not its own.
+  assert.equal(W.windowFitsCase([other, mine, "https://claude.ai/new"], opts), false);
+  // Another site in it: not its own.
+  assert.equal(W.windowFitsCase([mine, "https://www.google.com/"], opts), false);
+  // Nothing of the case's in it at all (a window of blank composers): not its own…
+  assert.equal(W.windowFitsCase(["https://claude.ai/new"], opts), false);
+  // …unless a run of the case opened it.
+  assert.equal(W.windowFitsCase(["https://claude.ai/new"], Object.assign({ made: true }, opts)), true);
+  assert.equal(W.windowFitsCase([], opts), false);
+});

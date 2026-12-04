@@ -1912,6 +1912,79 @@
     );
   }
 
+  // ---- a case's own window ------------------------------------------------
+  //
+  // A run for a case goes into that case's window and nowhere else (the owner,
+  // 2026-12-04: "it is still opening runs in the wrong claude window, in a new
+  // tab, if that is the window I have open"). A run used to FOLLOW its chats:
+  // one of them opened in your everyday Claude window (a link, the sidebar)
+  // and the run's next new chat opened there too, and Next run put the new
+  // run in whatever window it was pressed in. Those still count — but only a
+  // window that is the case's own.
+
+  // Which case a run is for: its case folder, else its eCourt case; "" for a
+  // run that is not for a case.
+  function runCaseKey(run) {
+    const o = (run && run.pdfplusOrigin) || {};
+    const folder = trimmed(o.folderName).toLowerCase();
+    if (folder) return "folder:" + folder;
+    const cw = caseWindowUrl((run && run.caseWindowUrl) || "");
+    return cw ? "ecourt:" + cw.toLowerCase() : "";
+  }
+
+  // Every conversation any run of this case has recorded.
+  function caseConversations(runs, key) {
+    const out = [];
+    if (!key) return out;
+    for (const r of runs || []) {
+      if (!r || runCaseKey(r) !== key) continue;
+      for (const id of Object.keys(r.chats || {})) {
+        const u = trimmed(r.chats[id] && r.chats[id].url);
+        if (u && out.indexOf(u) === -1) out.push(u);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Is the window holding these tab addresses this case's own? Yes when it is
+   * the case's eCourt window (isCaseWindow), or a window a run of this case
+   * opened (opts.made), or one whose every tab is this case's: a conversation
+   * one of its runs recorded, a fresh composer, the case's eCourt pages and
+   * documents, an extension page or a blank tab — with at least one of the
+   * case's conversations or eCourt pages among them. A Claude conversation
+   * that is not this case's, or any other site, and it is not.
+   * opts: { caseUrl, convs, same(a, b), made }.
+   */
+  function windowFitsCase(urls, opts) {
+    const o = opts || {};
+    const list = (urls || []).map((u) => String(u || "")).filter(Boolean);
+    if (o.made) return true;
+    if (o.caseUrl && isCaseWindow(list, o.caseUrl)) return true;
+    const same = typeof o.same === "function" ? o.same : (a, b) => a === b;
+    const convs = o.convs || [];
+    const ours = (u) => convs.some((c) => c && same(u, c));
+    let anchor = false;
+    for (const u of list) {
+      if (/^https:\/\/claude\.ai\//i.test(u)) {
+        if (stepConversation(u)) {
+          if (!ours(u)) return false;
+          anchor = true;
+        }
+        continue;
+      }
+      if (o.caseUrl && sameEcourtCase(u, o.caseUrl)) {
+        anchor = true;
+        continue;
+      }
+      if (/^https:\/\/civil\.lacourt\.org\/ecourt\/ecms\/(?:doc\b|reports\/)/i.test(u)) continue;
+      if (/^chrome-extension:\/\//i.test(u)) continue;
+      if (/^(?:about:blank|chrome:\/\/newtab)/i.test(u)) continue;
+      return false;
+    }
+    return anchor;
+  }
+
   // The eCourt button in a run's chats (the owner, 2026-12-01: "a button that
   // opens the e-court page inside any claude runs for that case. That way I
   // don't have to go back to PDF+ to do it"). It works in the window the chat
@@ -4127,6 +4200,9 @@
 
   const api = {
     showChatsPlan,
+    runCaseKey,
+    caseConversations,
+    windowFitsCase,
     distinctPseudoKeys,
     rekeyPlan,
     groupLabel,
