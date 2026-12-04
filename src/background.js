@@ -1726,6 +1726,53 @@ async function sendStep(tabId, payload) {
   });
   return res;
 }
+// ---- tabs left behind by an extension reload ---------------------------------
+//
+// Reloading the extension (every update of the unpacked checkout) cuts off the
+// content scripts in every claude.ai tab already open: Chrome injects none
+// into them again, and the old one can no longer hear the worker. A step sent
+// to such a tab used to sit through the whole retry ladder below — six tries,
+// 31.5 s of sleeps, every one failing at once with "Receiving end does not
+// exist" — before driveRun reloaded the tab (the owner, 2026-12-04: Fix &
+// continue taking "a minute or so" to send a step in a chat already open; the
+// diagnostics showed 33-42 s of "no response from page" on each such tab).
+// So the tabs open at install/reload are written down, and a step to one of
+// them that finds nobody listening reloads it straight away. A tab that
+// answers is struck off: it was reloaded since, and is live.
+const ORPHAN_TABS_KEY = "cum_orphan_tabs";
+let orphansNoting = null;
+
+async function noteOrphanTabs() {
+  try {
+    const tabs = await chrome.tabs.query({ url: "https://claude.ai/*" });
+    await chrome.storage.session.set({ [ORPHAN_TABS_KEY]: tabs.map((t) => t.id) });
+    diag("tabs.orphaned", { count: tabs.length });
+  } catch (e) {
+    /* without the list a step falls back to the ladder, as before */
+  }
+}
+
+async function orphanTabs() {
+  if (orphansNoting) await orphansNoting;
+  try {
+    return (await chrome.storage.session.get(ORPHAN_TABS_KEY))[ORPHAN_TABS_KEY] || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function dropOrphan(tabId) {
+  try {
+    const ids = await orphanTabs();
+    if (ids.indexOf(tabId) === -1) return;
+    await chrome.storage.session.set({ [ORPHAN_TABS_KEY]: ids.filter((id) => id !== tabId) });
+  } catch (e) {
+    /* a stale entry costs one wasted reload at most */
+  }
+}
+
+const NOBODY_LISTENING = /receiving end does not exist|could not establish connection/i;
+
 async function sendStepInner(tabId, payload) {
   // A tab Chrome discarded to save memory has no content script at all until
   // it reloads, and a Cowork page is exactly the heavy, long-idle background
@@ -1737,9 +1784,33 @@ async function sendStepInner(tabId, payload) {
       await chrome.tabs.reload(tabId);
       await waitTabComplete(tabId, 30000);
       await sleep(8000);
+      await dropOrphan(tabId);
     }
   } catch (e) {
     /* the retries below still get their chance */
+  }
+  // A tab open when the extension was last reloaded: one try, and if nobody is
+  // listening, reload it now rather than after the ladder.
+  if ((await orphanTabs()).indexOf(tabId) !== -1) {
+    let res = null;
+    let why = "";
+    try {
+      res = await chrome.tabs.sendMessage(tabId, payload);
+    } catch (e) {
+      why = String((e && e.message) || e);
+    }
+    await dropOrphan(tabId);
+    if (res) return res;
+    if (NOBODY_LISTENING.test(why)) {
+      diag("tab.reloaded", { tabId: tabId, why: "open across an extension reload" });
+      try {
+        await chrome.tabs.reload(tabId);
+        await waitTabComplete(tabId, 30000);
+        await sleep(2500); // the SPA needs a moment to render the composer
+      } catch (e) {
+        /* the ladder below still gets its chance */
+      }
+    }
   }
   // Patience grows per attempt. Six seconds total was calibrated for a chat
   // page; a Cowork tab pegs the CPU well past `complete` while its sandbox
@@ -3769,6 +3840,9 @@ function ensureKeepalive() {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
+  // First, before anything that could send a step: which tabs this reload
+  // left without a live content script.
+  orphansNoting = noteOrphanTabs();
   ensureKeepalive();
   acBurst();
   seedWorkflows();
