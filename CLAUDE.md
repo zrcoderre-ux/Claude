@@ -56,6 +56,13 @@ than inline in the wiring.
   tab goes with it. Every call that makes a group names the tab's own window
   (`groupRunTab`); leaving it out sent every run's first chat into whichever
   window the user had in front — another case's run window, as often as not.
+- **Reloading the extension orphans every claude.ai tab already open.** Chrome
+  injects no content script into them again and the old one can't hear the
+  worker, so a message to one fails at once with "Receiving end does not
+  exist". `sendStepInner` used to sit out its whole retry ladder (31.5 s)
+  before the tab was reloaded; the tabs open at install/reload are now listed
+  (`cum_orphan_tabs`, `noteOrphanTabs`) and one that finds nobody listening is
+  reloaded straight away. Keep the ladder for a page that is merely busy.
 - **An automation that fails to act must fail LOUDLY, not silently.** A scheduled
   send that quietly never leaves is worse than one that errors. Every gate that
   can hold a job needs a ceiling, a manual override, and a fail-open path when
