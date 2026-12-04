@@ -441,9 +441,12 @@
   }
 
   /**
-   * The project id in a Cowork project's own page — /cowork/project/<uuid> —
-   * or "". Only the page itself: never the projects list, and never anything
-   * living under a project's address.
+   * The project id in a project's own page, or "". Both addresses count:
+   * /cowork/project/<uuid>, which a run opens, and /project/<uuid>, where the
+   * merged claude.ai shows the same project (owner's page snapshot,
+   * 2026-12-04) — so a redirect from one to the other is not taken for a
+   * send that landed outside its project. Only the page itself: never the
+   * projects list, and never anything living under a project's address.
    */
   function projectIdFromUrl(href) {
     let path = str(href);
@@ -452,7 +455,7 @@
     } catch (e) {
       /* not absolute */
     }
-    const m = /^\/cowork\/project\/([0-9a-f-]{36})\/?$/i.exec(path);
+    const m = /^\/(?:cowork\/)?project\/([0-9a-f-]{36})\/?$/i.exec(path);
     return m ? m[1].toLowerCase() : "";
   }
 
