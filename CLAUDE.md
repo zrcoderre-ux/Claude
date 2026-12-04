@@ -133,11 +133,15 @@ than inline in the wiring.
   reply seen streaming in a wait whose flag turns "false" settles the turn in
   3 s (`domDone`, `settleReason`'s "dom"), instead of 30 s of stillness.
 - **…but the send plumbing is NOT merged yet: the page picks the driver.**
-  Which composer the merged claude.ai runs on hasn't been seen, so both
-  drivers stay and `CUMCoworkSend.applies()` decides from the page (a Cowork
-  address or a composer that reads as Cowork). Once the merged composer has
-  been seen, retire the driver it doesn't use. Until then the old rule holds
-  for the plumbing: **Cowork is not Chat with a different address.** Never
+  The merged composer is now seen (above): one `chat-input` on `/new`,
+  `/chat/` and project pages, and the permission-mode control on every one,
+  so `CUMCoworkSend.applies()` (a Cowork address, or `currentSurface()`
+  reading "cowork", which the approval control alone makes it) picks the
+  Cowork driver for every run step — the owner's diagnostics show "cowork
+  send" on `/new` and `/chat/` alike. The Chat driver is therefore idle for
+  runs but still in the tree; retiring it is a separate change the owner
+  has not yet asked for. "cowork" in log lines and notes names the driver,
+  not a surface. Until it is retired the old rule holds for the plumbing: **Cowork is not Chat with a different address.** Never
   assume plumbing built for Chat works on Cowork — keep parallel Cowork paths
   unless a piece has been CONFIRMED working on both. Confirmed so far: the Chat/Cowork toggle, the approval menu (now
   headed "Permission mode", with only Manual and Auto — Skip is gone, and a
