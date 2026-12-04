@@ -108,7 +108,7 @@
     btn.id = ID;
     btn.type = "button";
     btn.title =
-      "Take a case folder apart into this new conversation — chat or Cowork: its " +
+      "Take a case folder apart into this new conversation: its " +
       "Text Files go up as one combined file, its pseudonym key is loaded (never " +
       "uploaded), and the conversation takes the folder's name when you send";
     // A drawn folder rather than the 🗂 emoji it started with: an emoji is a
@@ -300,19 +300,9 @@
     return !!(P && P.caseNumbers && P.caseNumbers(name).length);
   }
 
-  /**
-   * Which surface this pick goes out on. The address settles it where it is a
-   * Cowork one; otherwise the page's own Chat/Cowork toggle does; and where
-   * neither says, F.pickSurface answers Cowork, whose confirmation covers both.
-   */
+  /** Which driver's evidence this pick is judged by (F.pickSurface). */
   function surfaceHere() {
-    let toggle = "";
-    try {
-      toggle = C.currentSurface();
-    } catch (e) {
-      toggle = "";
-    }
-    return F.pickSurface(location.href, toggle);
+    return F.pickSurface(location.href);
   }
 
   function onPick() {
@@ -499,12 +489,12 @@
     const r = await C.attachFiles(files, 120000);
     const why = (r.how ? "via " + r.how + ": " : "") + (r.detail || "");
     if (surface !== "cowork") return { ok: r.ok, why: why };
-    // Cowork without its own driver loaded: Chat's confirmation is the only one
-    // there is, and on this surface its silence proves nothing — so what it saw
-    // is reported rather than dressed up as a verdict either way.
+    // The claude.ai driver isn't loaded: the Claude Code path's confirmation is
+    // the only one there is, and here its silence proves nothing — so what it
+    // saw is reported rather than dressed up as a verdict either way.
     return {
       ok: r.ok,
-      why: why + " (Cowork's own upload driver isn't loaded, so this is Chat's evidence)",
+      why: why + " (the composer's upload driver isn't loaded, so this is the fallback's evidence)",
     };
   }
 

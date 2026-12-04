@@ -1416,27 +1416,30 @@
   }
 
   // ---- one composed message, end to end ----------------------------------
-  // Attach files, pick model/repo, type `text`, click Send, confirm it left.
   // Returns { ok, error?, notes: [] } — notes are best-effort problems (model
   // not available, repo picker missing) that must not stop the send.
+  //
+  // claude.ai merged Chat and Cowork into one composer (owner's page
+  // snapshots, 2026-12-04: the same chat-input on /new, /chat/ and project
+  // pages), so every claude.ai send goes through ONE driver,
+  // src/cowork-composer.js — "cowork" there is only its file name. The old
+  // Chat driver is retired. What is left below is the Claude Code path
+  // (/code), a different product with its own composer and repo picker.
+  // Without the driver loaded a send fails loudly rather than falling back
+  // to plumbing built for a composer that no longer exists.
   async function sendMessage(opts) {
     const o = opts || {};
-    // claude.ai merged Chat and Cowork, so a send no longer asks for either —
-    // but the two composers' plumbing has not been confirmed interchangeable,
-    // so the PAGE picks the driver. One that reads as Cowork (its address, or
-    // its approval control) goes through src/cowork-composer.js whole; this
-    // function is the Chat path. If that driver isn't loaded on a Cowork page,
-    // the send fails loudly rather than proceeding on plumbing built for the
-    // other composer.
-    const cw = root.CUMCoworkSend;
-    if (cw && cw.applies(o)) return cw.send(o);
-    const kc = K();
-    if (kc && kc.isCoworkUrl(location.href))
-      return {
-        ok: false,
-        error: "this is a Cowork send and the Cowork driver isn't loaded",
-        notes: [],
-      };
+    if (!isCodePage()) {
+      const cw = root.CUMCoworkSend;
+      if (cw && cw.send) return cw.send(o);
+      return { ok: false, error: "the send driver (cowork-composer.js) isn't loaded on this page", notes: [] };
+    }
+    return sendOnCode(o);
+  }
+
+  // Claude Code: attach files, pick model/repo, type `text`, click Send,
+  // confirm it left.
+  async function sendOnCode(o) {
     const notes = [];
     const files = o.files || [];
     // Asked between the slow phases — attaching, uploading, typing — because a
@@ -1457,11 +1460,10 @@
     const editor = await waitFor(findEditor);
     if (!editor) return { ok: false, error: "prompt editor not found", notes };
 
-    // The approval control lives on the composer the Cowork driver handles,
-    // and that driver took the send above if the page showed one. Here there
-    // is nothing to set, and quietly dropping the job's mode would hide it.
-    // Said, never silent.
-    if (o.approval) notes.push("approval mode not set — this composer shows no approval control");
+    // The permission mode is set by the claude.ai driver. Claude Code is not
+    // driven for it, and quietly dropping the job's mode would hide it. Said,
+    // never silent.
+    if (o.approval) notes.push("permission mode not set — not set on Claude Code");
 
     if (o.codeRepo) {
       try {

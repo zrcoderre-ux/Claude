@@ -270,7 +270,7 @@
       case "set":
         return "permission mode set to " + describeMode(wanted);
       case "unknown":
-        return "asked for " + describeMode(wanted) + " but this page isn't in Cowork — sent as-is";
+        return "asked for " + describeMode(wanted) + " but this page shows no permission-mode control — sent as-is";
       default:
         return "";
     }
@@ -999,7 +999,7 @@
    */
   function sentEvidence(ev) {
     const e = ev || {};
-    if (e.becameSession) return "the address became a Cowork session";
+    if (e.becameSession) return "the address became a session";
     if (e.humanGrew) return "a new human turn appeared";
     if (e.cleared) return "the editor emptied";
     if (e.sendStoodDown) return "the send control stood down";

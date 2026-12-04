@@ -446,7 +446,7 @@
         "p",
         "cum-key-line",
         !conv
-          ? "This page is not a conversation — open a chat or a Cowork session to attach a key to it."
+          ? "This page is not a conversation — open a conversation to attach a key to it."
           : attached && keys[attached]
           ? "Attached: " + keyLabel(keys[attached])
           : ids.length

@@ -550,17 +550,17 @@ time it's open.
 extension — as far as anything you choose goes.** A scheduled send or a
 workflow chat no longer picks a surface; the forms have no Chat-or-Cowork
 field, a job's row names no surface, and the usage pie has no Cowork slice.
-What is *not* merged yet is the plumbing underneath. The two composers' send
-paths were never confirmed interchangeable, and which one the merged claude.ai
-actually runs on hasn't been seen yet — so both drivers stay, and **the page
-picks between them**: a Cowork address, or a composer that reads as Cowork (its
-toggle, or the approval control only that composer has shown), goes through
-the Cowork driver below; anything else goes through the Chat one. A job or
-workflow saved before the merge that was set up on Cowork keeps the address it
-was set up against (its project's `/cowork/project/{uuid}` page); nothing new
-stores a surface. Once the merged composer has been seen, the driver it doesn't
-use can go. The rest of this section describes the Cowork-style composer and
-its driver as they were built.
+**The plumbing is merged too (December 2026).** The merged composer has been
+seen (the same `chat-input` on `/new`, `/chat/` and a project's page, with the
+permission-mode control on each), so every claude.ai send goes through **one
+driver**, `src/cowork-composer.js` — "cowork" is only its file's name — and so
+does the file check behind the Folder button and a released draft. The old
+Chat driver is retired; `src/composer.js` keeps a send path for Claude Code
+(`/code`) alone. A job or workflow saved before the merge that was set up on
+Cowork keeps the address it was set up against (its project's
+`/cowork/project/{uuid}` page; claude.ai's own `/project/{uuid}` passes the
+same check); nothing new stores a surface. The rest of this section describes
+the composer and its driver as they were built.
 
 That composer carries a Project menu and a control saying how much Claude may
 do without asking. Its menu is headed **Permission mode** and has two rows

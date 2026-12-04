@@ -43,18 +43,13 @@
   const norm = (s) => String(s || "").replace(/\s+/g, " ").trim();
 
   /**
-   * Should this driver take the send? claude.ai merged Chat and Cowork, so a
-   * job no longer says which it wants — the page does. Ours when the address
-   * is a Cowork one, or when the composer in front of us reads as Cowork (its
-   * toggle, or the approval control only this composer has shown).
+   * Does this driver take the send? On every claude.ai page but Claude Code:
+   * claude.ai merged Chat and Cowork into one composer, and this is the one
+   * driver for it ("cowork" is only the file's name). The old Chat driver is
+   * retired; composer.js keeps a path for Claude Code alone.
    */
   function applies() {
-    if (K.isCoworkUrl(location.href)) return true;
-    try {
-      return C.currentSurface() === "cowork";
-    } catch (e) {
-      return false;
-    }
+    return !C.isCodePage();
   }
 
   // ---- Cowork's composer ---------------------------------------------------
@@ -1053,7 +1048,7 @@
     const notes = [];
     const trail = [];
     const say = (phase, outcome) => trail.push(phase + ": " + outcome);
-    const story = () => "cowork send — " + trail.join("; ");
+    const story = () => "send — " + trail.join("; ");
     const fail = (error) => ({ ok: false, error: error + " [" + story() + "]", notes: notes });
     const halted = () => {
       try {
@@ -1069,10 +1064,10 @@
     let why = halted();
     if (why) return standDown(why);
 
-    // A Cowork page keeps booting well past document-complete; give the
-    // composer real time before concluding it isn't there.
+    // The page keeps booting well past document-complete; give the composer
+    // real time before concluding it isn't there.
     let editor = await C.waitFor(C.findEditor, 25000);
-    if (!editor) return fail("no prompt editor on this Cowork page");
+    if (!editor) return fail("no prompt editor on this page");
     say("editor", "found");
 
     // The project's name, cleaned at the moment of USE. A scraped name can
