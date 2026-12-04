@@ -1343,3 +1343,18 @@ td .wk-floor {
 .pdfplus-link .pdfplus-link-text { flex: 1; overflow-wrap: anywhere; }
 .pdfplus-link .pdfplus-link-retry { flex: none; }
 .pdfplus-link.tone-warn { opacity: 1; border: 1px solid rgba(217, 119, 6, 0.5); background: rgba(234, 179, 8, 0.1); }
+
+/* Diagnostics */
+#diag-filter {
+  min-width: 220px;
+}
+.diag-list {
+  max-height: 60vh;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid rgba(127, 127, 127, 0.3);
+  border-radius: 8px;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

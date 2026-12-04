@@ -1,0 +1,119 @@
+const test = require("node:test");
+const assert = require("node:assert");
+const DL = require("../src/diaglog.js");
+
+const KEYS = {
+  k1: {
+    name: "pseudonym_key.xlsx",
+    pairs: [
+      { fake: "Whopper Corp", real: "Burger King, Inc." },
+      { fake: "Jones", real: "Smith" },
+      { fake: "99XXXX00000", real: "23STCV00001" },
+    ],
+    warn: [{ real: "Burger King, Inc.", fake: "Whopper Corp" }, { real: "Jane Smith", fake: "Mary Jones" }],
+    added: [{ real: "Burger", fake: "Whopper" }],
+  },
+};
+const RUN = {
+  id: "abcdef12-3456-7890-abcd-ef1234567890",
+  name: "12.10.26 Burger King v. Smith (Run 2)",
+  status: "failed",
+  phase: "idle",
+  stepIndex: 2,
+  totalSteps: 9,
+  rerunCount: 1,
+  error: "project \"Burger King v. Smith 23STCV00001\" not chosen",
+  pdfplusOrigin: { folderName: "23STCV00001 Burger King v Smith", caseName: "Burger King v. Smith", caseNumber: "23STCV00001", hearingDate: "2026-12-10" },
+  plan: { chats: [{ id: "A" }, { id: "B" }] },
+  chats: { A: { url: "https://claude.ai/chat/11111111-2222-3333-4444-555555555555?x=1#cum-pdfplus-run" } },
+};
+const SECRETS = DL.secretsFrom(KEYS, [RUN]);
+
+test("scrub: every case number shape and every real value, case and spacing aside", () => {
+  const s = DL.scrub("Opposition of BURGER  KING, INC. in 23stcv00001 and BC123456; Smith's reply", SECRETS);
+  assert.doesNotMatch(s, /burger|king|smith|23stcv|BC123456/i);
+  assert.match(s, /\[case no\.\]/);
+  assert.match(s, /\[redacted\]/);
+});
+
+test("makeEntry: matter fields are dropped and addresses reduced to their path", () => {
+  const e = DL.makeEntry("step.dispatch", {
+    run: RUN.id,
+    name: "Burger King v. Smith",
+    text: "Draft the ruling for Smith",
+    folderName: "x",
+    files: ["Smith opposition.txt"],
+    ecourtUrl: "https://civil.lacourt.org/ecourt/case/123",
+    tabUrl: "https://claude.ai/chat/11111111-2222-3333-4444-555555555555?q=Smith#frag",
+    at: "https://civil.lacourt.org/ecourt/case/123",
+    error: "could not attach Smith exhibits.txt",
+    notes: ["model ok", "project \"Burger King\" chosen"],
+    stepIndex: 3,
+    ok: false,
+  }, SECRETS, 5);
+  assert.equal(e.t, 5);
+  assert.equal(e.kind, "step.dispatch");
+  assert.equal(e.run, "abcdef12");
+  for (const k of ["name", "text", "folderName", "files", "ecourtUrl"]) assert.ok(!(k in e), k + " kept");
+  assert.equal(e.tabUrl, "/chat/11111111-2222-3333-4444-555555555555");
+  assert.equal(e.at, "(eCourt page)");
+  assert.doesNotMatch(JSON.stringify(e), /smith|burger/i);
+  assert.equal(e.stepIndex, 3);
+  assert.equal(e.ok, false);
+});
+
+test("runChanges: a new run, a step, a status, a chat's conversation replaced, an error", () => {
+  const n0 = DL.runChanges(null, RUN);
+  assert.equal(n0[0].kind, "run.new");
+  const prev = Object.assign({}, RUN, { status: "running", stepIndex: 1, error: null, chats: { A: { url: "https://claude.ai/chat/99999999-2222-3333-4444-555555555555" } } });
+  const kinds = DL.runChanges(prev, RUN).map((c) => c.kind);
+  assert.deepEqual(kinds, ["run.status", "run.step", "run.chat", "run.error"]);
+  const chat = DL.runChanges(prev, RUN).find((c) => c.kind === "run.chat").fields;
+  assert.equal(chat.replaced, true);
+  assert.equal(chat.url, "/chat/11111111-2222-3333-4444-555555555555");
+  assert.equal(DL.runChanges(RUN, null)[0].kind, "run.removed");
+});
+
+test("memberChanges: a wave member sent and landed", () => {
+  const c = DL.memberChanges("cum_wf_wave_abc_3", { sent: false }, { sent: true, url: "https://claude.ai/chat/11111111-2222-3333-4444-555555555555" });
+  assert.equal(c[0].kind, "wave.member");
+  assert.equal(c[0].fields.stepIndex, 3);
+  assert.equal(c[0].fields.run, "abc");
+});
+
+test("toExport: nothing from the key or the case survives, even what the write-time scrub missed", () => {
+  const salt = "0123456789abcdef";
+  // Written before the key was loaded: the write-time scrub knew nothing.
+  const raw = [
+    DL.makeEntry("run.error", { run: RUN.id, error: RUN.error, caseTag: DL.caseTag(RUN.pdfplusOrigin.folderName, salt) }, [], 1),
+    DL.makeEntry("step.sent", { run: RUN.id, notes: ["attached Jane Smith declaration"], caseTag: DL.caseTag(RUN.pdfplusOrigin.folderName, salt) }, [], 2),
+    DL.makeEntry("step.sent", { run: "other", caseTag: DL.caseTag("Other folder", salt) }, [], 3),
+  ];
+  const out = DL.toExport(raw, { secrets: SECRETS, runs: [RUN], salt: salt, extensionVersion: "1.0", now: 0 });
+  const json = JSON.stringify(out);
+  for (const bad of ["Burger", "King", "Smith", "23STCV00001", "pseudonym_key", salt, RUN.id])
+    assert.ok(json.toLowerCase().indexOf(bad.toLowerCase()) === -1, bad + " leaked");
+  assert.equal(out.entries[0].caseTag, "case 1");
+  assert.equal(out.entries[2].caseTag, "case 2");
+  assert.equal(out.runs[0].caseTag, "case 1");
+  assert.equal(out.runs[0].run, "abcdef12");
+  assert.equal(out.runs[0].runNumber, 2);
+  assert.equal(out.runs[0].chats.A.url, "/chat/11111111-2222-3333-4444-555555555555");
+  assert.equal(out.entries[0].kind, "run.error");
+  assert.equal(out.entries[0].t, 1);
+});
+
+test("secretsFrom: the master key's cases, and nothing under three characters", () => {
+  const s = DL.secretsFrom({}, [], { cases: [{ caseNo: "24STCV09999", real: "Acme v. Globex", pairs: [{ real: "Globex LLC" }, { real: "Al" }] }] });
+  assert.ok(s.indexOf("Acme v. Globex") !== -1);
+  assert.ok(s.indexOf("Globex LLC") !== -1);
+  assert.ok(s.indexOf("24STCV09999") !== -1);
+  assert.ok(s.indexOf("Al") === -1);
+});
+
+test("urlShape: claude.ai paths kept, everything else reduced", () => {
+  assert.equal(DL.urlShape("https://claude.ai/new?x#y"), "/new");
+  assert.equal(DL.urlShape("chrome-extension://abc/src/options.html#workflows"), "(extension page)");
+  assert.equal(DL.urlShape("https://example.com/a"), "(example.com)");
+  assert.equal(DL.urlShape(""), "");
+});

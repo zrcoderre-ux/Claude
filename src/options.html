@@ -21,6 +21,9 @@
         <button class="tab" type="button" role="tab" data-panel="incognito" id="tab-incognito">
           Incognito
         </button>
+        <button class="tab" type="button" role="tab" data-panel="diagnostics" id="tab-diagnostics">
+          Diagnostics
+        </button>
       </div>
 
       <!-- ================= Usage ================= -->
@@ -345,6 +348,46 @@
           ordinary chats aren't copied here, since claude.ai already keeps them.
         </p>
       </section>
+
+      <!-- =============== Diagnostics =============== -->
+      <section
+        class="panel"
+        data-panel="diagnostics"
+        role="tabpanel"
+        aria-labelledby="tab-diagnostics"
+        hidden
+      >
+        <div class="head">
+          <div class="dot"></div>
+          <h1>Diagnostics</h1>
+        </div>
+        <p class="sub">
+          A record of what each workflow run did, step by step: which conversation
+          each step was given, which tab and window it ran in, what the page found
+          there, how the send went, where the reply was read from, and why a step
+          stopped. Read it, or hand the file over, when a run goes wrong.
+        </p>
+        <p class="sub">
+          <b>Nothing about a case is in it.</b> No real value from any pseudonym
+          key, no case name or number, no run name, prompt, reply or file name.
+          Runs go by the start of their id, chats by their letter and claude.ai
+          address, and cases by a number within the file ("case 1"). Every line is
+          scrubbed when it is written and again when it is shown or saved, against
+          every key loaded at that moment.
+        </p>
+        <div class="toolbar">
+          <button id="diag-copy" type="button" title="Copy the whole log as text, ready to paste">Copy</button>
+          <button id="diag-save" type="button" title="Save the log as a file">Download…</button>
+          <button id="diag-clear" type="button">Clear</button>
+          <input id="diag-filter" type="search" placeholder="Filter (a run id, a chat, a word)" />
+          <span id="diag-count" class="count"></span>
+        </div>
+        <p id="diag-note" class="sub" hidden></p>
+        <pre id="diag-list" class="diag-list"></pre>
+        <p id="diag-empty" class="empty" hidden>
+          Nothing recorded yet. This fills in as workflow runs go.
+        </p>
+      </section>
     </div>
 
     <script src="log.js"></script>
@@ -374,6 +417,8 @@
     <script src="pdfplusstatus.js"></script>
     <script src="pdfplus-run.js"></script>
     <script src="status.js"></script>
+    <script src="diaglog.js"></script>
+    <script src="diag-view.js"></script>
     <script src="options.js"></script>
   </body>
 </html>
