@@ -1182,10 +1182,16 @@
     if (saving) return;
 
     const offers = collect();
-    // Cowork's artifact blocks run alongside the reply scan — and only on
-    // Cowork: on Chat a block drawn inside the reply would be found by both
-    // paths and saved twice.
-    const arts = location.pathname.indexOf("/cowork") === 0 ? artifactOffers(true) : [];
+    // Artifact blocks run alongside the reply scan on every page. They were
+    // Cowork-only (/cowork addresses), but claude.ai merged Chat and Cowork
+    // and its conversations now live at /chat/ — where a produced file's block
+    // sitting outside the reply was never looked for automatically, only by
+    // the manual button. A block drawn INSIDE a reply is the reply scan's, and
+    // is left to it so nothing is saved twice.
+    const replies = assistantMessages();
+    const arts = artifactOffers(true).filter(
+      (o) => !o.node || !replies.some((m) => m.contains(o.node))
+    );
     const ctx = {
       enabled: cfg.enabled,
       generating,
