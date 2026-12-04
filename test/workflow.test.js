@@ -4268,3 +4268,14 @@ test("windowFitsCase: the case's own window, never your everyday Claude window",
   assert.equal(W.windowFitsCase([other, mine], Object.assign({ made: true }, theirs)), false);
   assert.equal(W.windowFitsCase([mine, "https://claude.ai/new"], Object.assign({ made: true }, theirs)), true);
 });
+
+test("settleReason: the page's own streaming flag turning false ends the turn in seconds, not half a minute", () => {
+  const blind = { text: "The motion is GRANTED.", noNetworkSignal: true, minSettleMs: 1500, minStableMs: 6000, minStablePolls: 3, stablePolls: 3, watched: true };
+  // Without the flag, a surface with no network signal waits 30 s of stillness.
+  assert.equal(W.settleReason(Object.assign({ unchangedMs: 4000 }, blind)), null);
+  // The reply seen streaming, now "false", nothing working: settled after 3 s.
+  assert.equal(W.settleReason(Object.assign({ unchangedMs: 4000, domDone: true }, blind)), "dom");
+  assert.equal(W.settleReason(Object.assign({ unchangedMs: 1000, domDone: true }, blind)), null);
+  // Never while the page still says it is working.
+  assert.equal(W.settleReason(Object.assign({ unchangedMs: 4000, domDone: true, generating: true }, blind)), null);
+});

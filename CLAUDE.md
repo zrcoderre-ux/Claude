@@ -123,6 +123,15 @@ than inline in the wiring.
   the composer shows the control, and the usage pie is Chat vs Code (the
   Cowork bucket survives only inside `src/split.js` as gap bookkeeping). Do
   not reintroduce a user-facing surface choice.
+- **The merged composer, as seen (owner's page snapshots, 2026-12-04).** The
+  editor is `[data-testid="chat-input"]` (tiptap ProseMirror, role textbox);
+  Send is `chat-input-send` ("Send message", type submit), replaced by Stop,
+  `chat-input-stop` ("Stop response"), while Claude works. Each reply is
+  `[data-testid="assistant-message"]` carrying `data-is-streaming` "true"
+  while Claude writes or runs tools and "false" once done, and
+  `data-reply-tail` "activity" then "text"; copy is `action-bar-copy`. A
+  reply seen streaming in a wait whose flag turns "false" settles the turn in
+  3 s (`domDone`, `settleReason`'s "dom"), instead of 30 s of stillness.
 - **…but the send plumbing is NOT merged yet: the page picks the driver.**
   Which composer the merged claude.ai runs on hasn't been seen, so both
   drivers stay and `CUMCoworkSend.applies()` decides from the page (a Cowork

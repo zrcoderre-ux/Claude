@@ -3973,6 +3973,18 @@
         ? "stream"
         : null;
 
+    // The page's own word that THIS reply finished: the message was seen
+    // marked data-is-streaming="true" during this wait and now reads "false",
+    // with no Stop control and nothing visibly working (the owner's page
+    // snapshots, 2026-12-04: the merged claude.ai marks a reply streaming
+    // "true" while Claude writes and runs tools, "false" once it is done, and
+    // data-reply-tail "activity" then "text"). The caller works that out
+    // (domDone); here it stands in for the stream the surface does not show.
+    if (s.domDone && !s.generating)
+      return unchanged >= (typeof s.minSettleMs === "number" ? s.minSettleMs * 2 : 3000)
+        ? "dom"
+        : null;
+
     if (s.generating) {
       // The page says Claude is still going. If a response stream is open, that
       // isn't a guess — it IS still going, and text standing still means a tool

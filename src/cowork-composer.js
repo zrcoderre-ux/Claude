@@ -205,6 +205,7 @@
       return null;
     };
     return (
+      inScope('[data-testid="chat-input-send"]') ||
       byCaption(scope) ||
       byCaption(document) ||
       inScope('button[aria-label*="send" i]') ||

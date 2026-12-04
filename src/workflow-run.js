@@ -765,6 +765,10 @@
     // Stillness we did not watch become still is not a finished answer; it is
     // whatever was on screen when we got here. See CUMWorkflow.settleReason.
     let watched = false;
+    // The reply we saw marked streaming during this wait (its turn key, or the
+    // element itself), so its flag turning "false" is that reply finishing —
+    // never an older reply that was already "false" when we got here.
+    let streamingTurn = null;
     const watchedCount = assistantMessages().length;
     // The conversation has replies in it that the page hasn't drawn. Anything
     // that mounts from here is HISTORY arriving, not an answer — so growth
@@ -1041,7 +1045,14 @@
           // from the previous turn must not release this one.
           const streamDone = streamDoneAt > since && streamDoneAt >= streamStartedAt;
           const generating = streaming(el) || busyIn(el);
+          const turnId = el.getAttribute("data-turn-key") || el;
+          const flag = el.getAttribute("data-is-streaming");
+          if (flag === "true") streamingTurn = turnId;
+          const domDone =
+            streamingTurn !== null && streamingTurn === turnId && flag === "false" &&
+            el.getAttribute("data-reply-tail") !== "activity" && !generating;
           const reason = W.settleReason({
+            domDone,
             text,
             generating,
             unchangedMs: now - lastChangeAt,
@@ -1605,7 +1616,7 @@
         note: notes.join("; ") || null,
       };
     }
-    if (settledVia && settledVia !== "stream" && settledVia !== "api")
+    if (settledVia && settledVia !== "stream" && settledVia !== "api" && settledVia !== "dom")
       notes.push(
         settledVia === "stalled"
           ? "took the reply after a long stretch unchanged (the page still claimed it was generating — " +
