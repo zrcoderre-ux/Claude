@@ -705,7 +705,7 @@ test("a project's page with no id to check is still not the composer home", () =
 
 const PROJ = "019f3fcd-9b35-7715-b2cc-b227512b5459";
 
-test("projectIdFromUrl reads a Cowork project's own page and nothing else", () => {
+test("projectIdFromUrl reads a project's own page, either address, and nothing else", () => {
   assert.equal(K.projectIdFromUrl("https://claude.ai/cowork/project/" + PROJ), PROJ);
   assert.equal(K.projectIdFromUrl("/cowork/project/" + PROJ + "/"), PROJ);
   assert.equal(K.projectIdFromUrl("https://claude.ai/cowork/project/" + PROJ + "?x=1"), PROJ);
@@ -713,7 +713,15 @@ test("projectIdFromUrl reads a Cowork project's own page and nothing else", () =
   assert.equal(K.projectIdFromUrl("/cowork/projects"), "");
   assert.equal(K.projectIdFromUrl("/cowork/cse_011f5HCzaWWJ2hm19v6NuQmN"), "");
   assert.equal(K.projectIdFromUrl("/new"), "");
-  assert.equal(K.projectIdFromUrl("/project/" + PROJ), ""); // Chat's, not Cowork's
+  assert.equal(K.projectIdFromUrl("/project/" + PROJ), PROJ); // the merged claude.ai's address
+  assert.equal(K.projectIdFromUrl("https://claude.ai/project/" + PROJ + "/"), PROJ);
+  assert.equal(K.projectIdFromUrl("/projects"), "");
+  assert.equal(K.projectIdFromUrl("/project/" + PROJ + "/chat/abc"), "");
+  assert.equal(
+    K.projectPageOutcome("https://claude.ai/project/" + PROJ, PROJ).ok,
+    true,
+    "a redirect to /project/<uuid> is still the project's page"
+  );
   assert.equal(K.projectIdFromUrl("/cowork/project/" + PROJ + "/cse_abc"), "");
   assert.equal(K.projectIdFromUrl(""), "");
   assert.equal(K.projectIdFromUrl(null), "");

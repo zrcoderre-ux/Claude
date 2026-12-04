@@ -158,7 +158,8 @@ than inline in the wiring.
   label merely says "approval"); an exact-`aria-label` search missed a control
   the operator could see and stood a run down. A send with a project opens
   the project's own page by its id (`/cowork/project/<uuid>`) and checks the
-  address before anything goes up (`projectPageOutcome`) — it no longer picks
+  address before anything goes up (`projectPageOutcome`; `/project/<uuid>`,
+  the merged claude.ai's own address for the page, passes too) — it no longer picks
   the project from the composer home's menu. That menu is kept for a project
   known by name alone, and its list loads only in a tab that
   is looked at: visible first (the tab is moved into a window of its own when
