@@ -148,7 +148,9 @@ than inline in the wiring.
   driver is RETIRED: `sendMessage` in `src/composer.js` hands every claude.ai
   send to that driver, fails loudly if it isn't loaded, and keeps its own
   body (`sendOnCode`) for Claude Code alone. Do not bring back a page-picks-
-  the-driver branch. User-facing notes and log lines say "send", "session",
+  the-driver branch. A send no longer sets the old Chat/Cowork toggle
+  (`coworkPhases` has no "surface" phase): a page mounting an empty
+  "Surface" group stood sends down trying. User-facing notes and log lines say "send", "session",
   "claude.ai", not "Cowork", except where they describe the old Chat/Cowork
   toggle itself. What the driver learned building it still holds — confirmed working: the Chat/Cowork toggle, the approval menu (now
   headed "Permission mode", with only Manual and Auto — Skip is gone, and a

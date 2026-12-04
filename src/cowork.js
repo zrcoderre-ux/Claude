@@ -864,9 +864,8 @@
   // runs on; the driver holds only the DOM wiring.
 
   /**
-   * Which phases a Cowork send performs, in order. The composer home has the
-   * surface toggle and the project menu; a page already inside a conversation
-   * has neither, and asking for them there would be hunting for controls that
+   * Which phases a send performs, in order. The composer home has the project
+   * menu; a page already inside a conversation has none, and asking for them there would be hunting for controls that
    * are not on the page.
    *
    * A send that knows its project's id was opened at that project's own page,
@@ -877,8 +876,11 @@
   function coworkPhases(job) {
     const j = job || {};
     const out = [];
+    // No "surface" phase: claude.ai merged Chat and Cowork, so there is no
+    // toggle to put anywhere, and a page that still mounts an empty "Surface"
+    // group stood a send down trying (owner, 2026-12-04: "could not put the
+    // composer on Cowork (no half named "cowork" among "" (0 halves))").
     if (j.projectId) out.push("projectPage");
-    else if (!j.onSession && !j.onProjectPage) out.push("surface");
     if (j.approval) out.push("approval");
     // The menu, only for a project known by name alone, on the composer home.
     if (j.project && !j.projectId && !j.onSession && !j.onProjectPage) out.push("project");
