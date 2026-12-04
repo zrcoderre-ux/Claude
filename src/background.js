@@ -1299,7 +1299,7 @@ async function runTab(run, url, canReuse) {
   // the window the case's eCourt page is open in, if one is, as a tab of
   // each, rather than a window of their own (the owner, November 2026: a
   // case's Claude run and its eCourt page share one window).
-  if (windowId == null && run.newWindow && run.caseWindowUrl) windowId = await caseEcourtWindow(run.caseWindowUrl);
+  if (windowId == null && run.newWindow && run.caseWindowUrl) windowId = await caseEcourtWindow(run.caseWindowUrl, fits);
   // Else a window that is already the case's (an earlier run's).
   if (windowId == null && fits && run.newWindow) windowId = await caseHomeWindow(fits);
   diag("window.pick", { run: run.id, windowId: windowId, caseRun: !!caseKey, newWindow: !!run.newWindow });
@@ -1415,6 +1415,11 @@ async function noteCaseWindow(windowId, key) {
   try {
     const had = await madeCaseWindows();
     if (had[windowId] === key) return;
+    // A window is one case's: never handed on to another.
+    if (had[windowId]) {
+      diag("window.refused", { windowId: windowId, why: "already recorded as another case's window" });
+      return;
+    }
     await chrome.storage.session.set({ [CASE_WINDOWS_KEY]: Object.assign({}, had, { [windowId]: key }) });
   } catch (e) {
     /* the window is still recognised by what it holds */
@@ -1425,7 +1430,9 @@ async function noteCaseWindow(windowId, key) {
 // it goes where it always went.
 async function caseWindowTest(key, caseUrl) {
   if (!key) return null;
-  const convs = W.caseConversations(await readRuns(), key);
+  const runs = await readRuns();
+  const convs = W.caseConversations(runs, key);
+  const foreign = W.foreignConversations(runs, key);
   const made = await madeCaseWindows();
   return async (winId) => {
     if (winId == null) return false;
@@ -1439,6 +1446,7 @@ async function caseWindowTest(key, caseUrl) {
     const ok = W.windowFitsCase(urls, {
       caseUrl: caseUrl || "",
       convs: convs,
+      foreign: foreign,
       same: (a, b) => J.sameConversationUrl(a, b),
       made: made[winId] === key,
     });
@@ -1485,9 +1493,10 @@ async function runChatsHome(run, recorded) {
 /**
  * The case's own window (W.isCaseWindow: showing its eCourt page and nothing
  * but that case and Claude), else null. A window that merely has the case's
- * page open among other work is never borrowed.
+ * page open among other work is never borrowed, nor one holding another
+ * case's chats (`fits`, from caseWindowTest: W.windowFitsCase's foreign test).
  */
-async function caseEcourtWindow(caseUrl) {
+async function caseEcourtWindow(caseUrl, fits) {
   try {
     const tabs = await chrome.tabs.query({ url: "https://civil.lacourt.org/ecourt/*" });
     for (const t of tabs || []) {
@@ -1496,7 +1505,12 @@ async function caseEcourtWindow(caseUrl) {
         const w = await chrome.windows.get(t.windowId);
         if (!w || w.type !== "normal" || w.incognito) continue;
         const all = (await tabsInWindow(w.id)).map((x) => (x && (x.url || x.pendingUrl)) || "");
-        if (W.isCaseWindow(all, caseUrl)) return w.id;
+        if (!W.isCaseWindow(all, caseUrl)) continue;
+        if (fits && !(await fits(w.id))) {
+          diag("window.refused", { windowId: w.id, why: "the case's eCourt page is there, among another case's chats" });
+          continue;
+        }
+        return w.id;
       } catch (e) {
         /* closed meanwhile */
       }
@@ -2821,9 +2835,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const count = W.caseRunCount(await readRuns(), origin, run.id);
           if (count > 0) run = Object.assign({}, run, { rerunCount: count });
         }
-        let home = caseUrl ? await caseEcourtWindow(caseUrl) : null;
         const caseKey = W.runCaseKey(run);
         const fits = await caseWindowTest(caseKey, caseUrl);
+        let home = caseUrl ? await caseEcourtWindow(caseUrl, fits) : null;
         // A Next run: the window of the chat it was asked from — when that
         // window is the case's own. Pressed in a chat you opened in your
         // everyday window, it is not, and the run does not go there.
@@ -2841,7 +2855,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (home == null && sender && sender.tab && typeof sender.tab.windowId === "number") {
           const base = chrome.runtime.getURL("src/options.html");
           const inIt = await tabsInWindow(sender.tab.windowId);
-          if (inIt.length && inIt.every((t) => t && (t.url || t.pendingUrl || "").indexOf(base) === 0)) home = sender.tab.windowId;
+          // Not one an earlier run made for another case, its chats since closed.
+          const madeFor = (await madeCaseWindows())[sender.tab.windowId];
+          if (inIt.length && inIt.every((t) => t && (t.url || t.pendingUrl || "").indexOf(base) === 0) && (!madeFor || madeFor === caseKey)) home = sender.tab.windowId;
         }
         if (home != null) {
           run = W.withWindow(run, home);
@@ -3556,7 +3572,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           // The case's own window instead, where one is open: the chats it
           // lacks open there.
           const home =
-            (run.caseWindowUrl ? await caseEcourtWindow(run.caseWindowUrl) : null) ?? (await caseHomeWindow(fits));
+            (run.caseWindowUrl ? await caseEcourtWindow(run.caseWindowUrl, fits) : null) ?? (await caseHomeWindow(fits));
           plan.windowId = home;
           if (home != null) {
             const there = (await tabsInWindow(home)).map((t) => (t && (t.url || t.pendingUrl)) || "");

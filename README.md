@@ -2177,6 +2177,13 @@ when it is one of these:
   composers, the case's eCourt pages, extension pages and blank tabs.
 
 A Claude conversation from anything else, or another site, rules a window out.
+A conversation another case's run recorded (or a run for no case) rules it out
+before anything else, even the case's own eCourt page there or a window this
+case's run opened (`W.foreignConversations`). Without that, a case's eCourt page
+sitting in another case's run window let the next run of that case join it. A
+window recorded as one case's is never recorded as another's. A case is known by
+its case number, then its folder, then its eCourt case (`W.runCaseKey`), so two
+hearings of one case with folders named apart share a window.
 Its chats already open elsewhere stay where they are and the run goes on in
 them. Only a new chat is placed, in this order: the case's eCourt window, then
 a window an earlier run of the case is in, then a new window. Diagnostics
