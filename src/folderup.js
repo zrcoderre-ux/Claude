@@ -141,27 +141,16 @@
   }
 
   /**
-   * Which surface a pick made on this page goes out on: "chat" or "cowork".
-   *
-   * `toggle` is what the page's own Chat/Cowork control says (C.currentSurface,
-   * which is confirmed working on both) — "" where the page has no control to
-   * read, which is what a project page looks like.
-   *
-   * A Cowork ADDRESS settles it whatever the toggle says. Where nothing says,
-   * the answer is Cowork rather than Chat: guessing that way costs a couple of
-   * seconds of slower confirmation, and guessing the other way reports a
-   * perfectly good upload as having failed.
+   * Which driver's upload evidence a pick made on this page is judged by:
+   * "cowork" — the one claude.ai composer driver (src/cowork-composer.js; the
+   * name is only its file's) — on every claude.ai page, and "code" on Claude
+   * Code. claude.ai merged Chat and Cowork into one composer (owner's page
+   * snapshots, 2026-12-04), so the page's old Chat/Cowork toggle and a /chat/
+   * address no longer pick a different driver; the old Chat driver is retired.
+   * (`toggle` is still accepted and ignored, for callers that pass it.)
    */
-  function pickSurface(href, toggle) {
-    const path = pathOf(href);
-    if (/^\/cowork(\/|$)/.test(path)) return "cowork";
-    // An open CHAT conversation carries no toggle at all, and the account-wide
-    // setting the toggle remembers must never speak for it: a /chat/ address is
-    // Chat, full stop — the same rule content.js's isCoworkSurface holds. Left
-    // to the default below, a pick made inside an ordinary chat would go out
-    // through the Cowork driver on a page that has never had one.
-    if (/^\/chat(\/|$)/.test(path)) return "chat";
-    return norm(toggle).toLowerCase() === "chat" ? "chat" : "cowork";
+  function pickSurface(href) {
+    return /^\/code(\/|$)/.test(pathOf(href)) ? "code" : "cowork";
   }
 
   /**

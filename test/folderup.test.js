@@ -84,20 +84,20 @@ test("and never on work that already exists, or where there is no path at all", 
   assert.equal(F.isNewChatPath("https://claude.ai/settings/profile"), false);
 });
 
-test("the surface a pick goes out on: the address first, then the toggle", () => {
-  // A Cowork address settles it whatever the toggle happens to read.
+test("a pick is judged by the one claude.ai driver everywhere but Claude Code", () => {
+  // The merged composer: the old toggle and a /chat/ address pick nothing else.
   assert.equal(F.pickSurface("https://claude.ai/cowork", "chat"), "cowork");
   assert.equal(
     F.pickSurface("https://claude.ai/cowork/project/019f3fcd-9b35-7715-b2cc-b227512b5459", ""),
     "cowork"
   );
-  // On /new the toggle is the answer — the address never changes there.
-  assert.equal(F.pickSurface("https://claude.ai/new", "chat"), "chat");
-  assert.equal(F.pickSurface("https://claude.ai/new", "cowork"), "cowork");
-  // Nothing to read: Cowork, because its confirmation covers both surfaces and
-  // Chat's silence on Cowork would call a good upload a failure.
-  assert.equal(F.pickSurface("https://claude.ai/new", ""), "cowork");
+  assert.equal(F.pickSurface("https://claude.ai/project/019f3fcd-9b35-7715-b2cc-b227512b5459"), "cowork");
+  assert.equal(F.pickSurface("https://claude.ai/new", "chat"), "cowork");
+  assert.equal(F.pickSurface("https://claude.ai/chat/019f3fcd-9b35-7715-b2cc-b227512b5459", "chat"), "cowork");
   assert.equal(F.pickSurface("https://claude.ai/", null), "cowork");
+  // Claude Code keeps its own path.
+  assert.equal(F.pickSurface("https://claude.ai/code"), "code");
+  assert.equal(F.pickSurface("https://claude.ai/code/session_01SXUhPi4YPzLy3o9"), "code");
 });
 
 test("the conversation a send created is read off the address, with its surface", () => {
@@ -555,20 +555,15 @@ test("the button belongs on a composer AND on a conversation that exists", () =>
   assert.equal(F.buttonBelongs("https://claude.ai/settings/profile"), false);
 });
 
-test("an open chat is CHAT, whatever the account-wide toggle last remembered", () => {
-  // The toggle only ever sits on the composer home, so an open conversation
-  // has none — and the stale setting must not speak for it. Defaulting to
-  // Cowork here would send a pick made in an ordinary chat out through the
-  // Cowork driver, on a page that has never had one.
+test("an open chat goes through the one driver too; the old toggle speaks for nothing", () => {
+  // The Chat driver is retired: an open /chat/ conversation is the same merged
+  // composer, judged by the same evidence (which starts with the upload
+  // confirmations the Chat driver used and keeps going).
   const chat = "https://claude.ai/chat/11111111-2222-3333-4444-555555555555";
-  assert.equal(F.pickSurface(chat, ""), "chat");
-  assert.equal(F.pickSurface(chat, "cowork"), "chat");
-  // A Cowork address is still Cowork whatever it says.
+  assert.equal(F.pickSurface(chat, ""), "cowork");
+  assert.equal(F.pickSurface(chat, "chat"), "cowork");
   assert.equal(F.pickSurface("https://claude.ai/cowork/cse_abc", "chat"), "cowork");
-  // And on a composer, where nothing says, Cowork still wins — its evidence
-  // ladder starts with Chat's own confirmations and keeps going.
-  assert.equal(F.pickSurface("https://claude.ai/new", ""), "cowork");
-  assert.equal(F.pickSurface("https://claude.ai/new", "Chat"), "chat");
+  assert.equal(F.pickSurface("https://claude.ai/new", "Chat"), "cowork");
 });
 
 test("a conversation that exists keeps its name, and takes the key it has none of", () => {

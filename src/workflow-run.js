@@ -478,7 +478,7 @@
       const already = /already called/i.test(C.renameWhy() || "");
       if (r === "ok") {
         if (!(onlyIfUnnamed && already)) notes.push(namedNote(title));
-      } else notes.push("could not name this Cowork chat (" + (C.renameWhy() || r) + ")");
+      } else notes.push("could not name this chat (" + (C.renameWhy() || r) + ")");
       return;
     }
     if (onlyIfUnnamed && uuid) {
@@ -549,7 +549,7 @@
       : !W.plausibleCopy(copied, rendered)
       ? "the copy was too short to be the reply"
       : !W.copyCarriesEnd(copied, prose)
-      ? "the copy did not carry the reply's ending — Cowork's copy control sometimes hands back the turn's tool prompts, or an open document, instead of the answer"
+      ? "the copy did not carry the reply's ending — claude.ai's copy control sometimes hands back the turn's tool prompts, or an open document, instead of the answer"
       : "";
 
     // The copy box stays first choice — Claude's own markdown, minus the
@@ -1591,10 +1591,10 @@
             ? ", the conversation itself last showed " + s.apiChars + " chars" +
               (s.apiAnswered ? "" : " (it never answered — " + (s.apiWhy || "no reason given") + ")")
             : s.coworkShape
-            ? ", the Cowork session answered but no reply was recognised in its payload (" +
+            ? ", the session answered but no reply was recognised in its payload (" +
               s.coworkShape + ") — paste this so the shape can be wired in"
             : s.apiFailed
-            ? ", the Cowork session API was asked and didn't answer (" +
+            ? ", the session API was asked and didn't answer (" +
               (s.apiWhy || "no reason given") + ")"
             : s.noConvId
             ? ", and this tab's URL (" + s.path + ") holds no conversation id, so the " +

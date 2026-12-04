@@ -3874,22 +3874,12 @@
     return dt;
   }
 
-  /**
-   * Which surface a release goes out on, the way the Folder button decides it:
-   * the address where it is a Cowork one, the page's own toggle otherwise, and
-   * Cowork where neither says — its confirmation covers both.
-   */
+  /** Which driver's evidence a release is judged by, as the Folder button
+   * decides it (F.pickSurface): the claude.ai composer's, or Claude Code's. */
   function surfaceHere() {
-    const C = window.CUMComposer;
     const F = window.CUMFolderUp;
-    let toggle = "";
-    try {
-      toggle = C && C.currentSurface ? C.currentSurface() : "";
-    } catch (e) {
-      toggle = "";
-    }
-    if (F && F.pickSurface) return F.pickSurface(location.href, toggle);
-    return /^\/cowork(\/|$)/.test(location.pathname) ? "cowork" : "chat";
+    if (F && F.pickSurface) return F.pickSurface(location.href);
+    return /^\/code(\/|$)/.test(location.pathname) ? "code" : "cowork";
   }
 
   /**
@@ -3948,7 +3938,7 @@
       }
       const caveat =
         surface === "cowork"
-          ? "This is a Cowork page, whose uploads run where the extension can't see them, so not seeing it land proves nothing either way."
+          ? "Uploads on this composer run where the extension can't see them, so not seeing it land proves nothing either way."
           : "";
       return { ok: !!res.ok, how: how, res: res, caveat: caveat, where: there };
     }
@@ -3958,7 +3948,7 @@
     }
     const caveat =
       surface === "cowork"
-        ? "This is a Cowork page and its own upload driver isn't loaded, so this is Chat's evidence — the files may be attached all the same; look at the composer."
+        ? "The composer's upload driver isn't loaded, so this is the fallback's evidence — the files may be attached all the same; look at the composer."
         : "";
     const deadline = P.releaseDeadline(n);
     const input = C.findFileInput();

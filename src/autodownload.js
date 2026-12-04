@@ -1359,7 +1359,7 @@
       if (!anywhere) say("  (none anywhere — not just in the newest reply)");
 
       // Cowork's file cards live OUTSIDE the reply, as artifact blocks.
-      say("--- artifact blocks (how Cowork presents produced files) ---");
+      say("--- artifact blocks (how claude.ai presents produced files) ---");
       const arts = artifactOffers(false);
       for (const o of arts)
         say(
@@ -1522,7 +1522,7 @@
           say(
             arts.length +
               (arts.length === 1 ? " artifact file" : " artifact files") +
-              " in the newest reply that produced any — Cowork presents files outside the reply"
+              " in the newest reply that produced any — claude.ai presents files outside the reply"
           );
         }
       }

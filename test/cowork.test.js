@@ -154,7 +154,7 @@ test("the note is empty when nothing happened and loud when it didn't", () => {
   assert.equal(K.reconcileNote("", "Automatically approve"), "");
   assert.equal(K.reconcileNote("auto", "Automatically approve"), "");
   assert.match(K.reconcileNote("manual", "Auto"), /permission mode set to Manual/);
-  assert.match(K.reconcileNote("manual", ""), /isn't in Cowork/);
+  assert.match(K.reconcileNote("manual", ""), /shows no permission-mode control/);
 });
 
 // ---- the surface ----------------------------------------------------------
@@ -789,7 +789,7 @@ test("missing upload confirmations prove nothing on Cowork — the visible evide
 test("the proof a Cowork message left, strongest evidence first", () => {
   assert.equal(
     K.sentEvidence({ becameSession: true, humanGrew: true, cleared: true, sendStoodDown: true }),
-    "the address became a Cowork session"
+    "the address became a session"
   );
   assert.equal(
     K.sentEvidence({ humanGrew: true, cleared: true }),

@@ -132,18 +132,18 @@ than inline in the wiring.
   `data-reply-tail` "activity" then "text"; copy is `action-bar-copy`. A
   reply seen streaming in a wait whose flag turns "false" settles the turn in
   3 s (`domDone`, `settleReason`'s "dom"), instead of 30 s of stillness.
-- **…but the send plumbing is NOT merged yet: the page picks the driver.**
-  The merged composer is now seen (above): one `chat-input` on `/new`,
-  `/chat/` and project pages, and the permission-mode control on every one,
-  so `CUMCoworkSend.applies()` (a Cowork address, or `currentSurface()`
-  reading "cowork", which the approval control alone makes it) picks the
-  Cowork driver for every run step — the owner's diagnostics show "cowork
-  send" on `/new` and `/chat/` alike. The Chat driver is therefore idle for
-  runs but still in the tree; retiring it is a separate change the owner
-  has not yet asked for. "cowork" in log lines and notes names the driver,
-  not a surface. Until it is retired the old rule holds for the plumbing: **Cowork is not Chat with a different address.** Never
-  assume plumbing built for Chat works on Cowork — keep parallel Cowork paths
-  unless a piece has been CONFIRMED working on both. Confirmed so far: the Chat/Cowork toggle, the approval menu (now
+- **…and the send plumbing is merged too: ONE driver (owner, 2026-12-04).**
+  The merged composer is the same on `/new`, `/chat/` and project pages, so
+  every claude.ai send goes through `src/cowork-composer.js` ("cowork" is only
+  the file's name; `CUMCoworkSend.applies()` is every page but `/code`), and
+  the Folder button's and a released draft's file check use its evidence
+  (`pickSurface` answers "cowork" everywhere but Claude Code). The old Chat
+  driver is RETIRED: `sendMessage` in `src/composer.js` hands every claude.ai
+  send to that driver, fails loudly if it isn't loaded, and keeps its own
+  body (`sendOnCode`) for Claude Code alone. Do not bring back a page-picks-
+  the-driver branch. User-facing notes and log lines say "send", "session",
+  "claude.ai", not "Cowork", except where they describe the old Chat/Cowork
+  toggle itself. What the driver learned building it still holds — confirmed working: the Chat/Cowork toggle, the approval menu (now
   headed "Permission mode", with only Manual and Auto — Skip is gone, and a
   saved Skip is read as Auto by `modeFromStored`), the model menu, and generic mechanics (clicks, menu open/close, hidden-tab
   sleeps). The approval mode is NOT kept between sessions (owner's finding,

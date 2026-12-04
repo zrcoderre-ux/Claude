@@ -3358,7 +3358,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return {
           ok: false,
           error:
-            'off — the popup\'s "Borrow focus to load a Cowork project list" switch is not on',
+            'off — the popup\'s "Borrow focus to load a project list" switch is not on',
         };
       // Another page's loan is out: wait for it to come back (CW.loanTurn)
       // rather than hand it back from under a list still loading.

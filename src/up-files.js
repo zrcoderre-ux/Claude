@@ -383,7 +383,7 @@
           el(
             "p",
             "cum-upf-dim",
-            "This is a Cowork session, and Cowork keeps its uploads somewhere this " +
+            "This conversation keeps its uploads somewhere this " +
               "has not been confirmed to read. Files attached here may not be listed " +
               "even though you sent them."
           )
