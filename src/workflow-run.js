@@ -73,6 +73,7 @@
   // re-attaches the step in a tab of the right conversation (background.js,
   // reattachMoved); nothing was read from the page it went to.
   function movedResult(sent, notes) {
+    diag("step.moved", { at: location.href, pinUrl: stepPinHref || "", sent: !!sent });
     const list = (notes || []).slice();
     list.push("this chat's tab went to another conversation while the step was " + (sent ? "waiting" : "starting"));
     return {
@@ -84,6 +85,7 @@
   }
   // What a step reports when its chat's recorded conversation is gone.
   function goneResult(notes, chatName) {
+    diag("step.gone", { at: location.href });
     const list = (notes || []).slice();
     list.push("this chat's conversation was not found at its address");
     return {
@@ -1177,7 +1179,55 @@
   let activeStep = null;
   window.CUMWfStep = { current: () => activeStep };
 
+  // The diagnostics log (src/diaglog.js): what this page found and did, sent
+  // to the worker, which scrubs it of every key's real values and every case
+  // name and number before writing it. Nothing sent here is a prompt, a reply
+  // or a name: addresses, ids, counts, timings, and the run's own notes.
+  let diagCtx = {};
+  function diag(kind, fields) {
+    try {
+      chrome.runtime.sendMessage(
+        { type: "cum-diag", kind: kind, fields: Object.assign({}, diagCtx, fields || {}) },
+        () => void chrome.runtime.lastError
+      );
+    } catch (e) {
+      /* a diagnostics entry never stands in the way of the step */
+    }
+  }
+
   async function runStep(msg) {
+    diagCtx = { run: msg.runId, stepIndex: msg.stepIndex, chat: msg.chatId || null };
+    const t0 = Date.now();
+    diag("step.start", {
+      at: location.href,
+      expectUrl: msg.expectUrl || "",
+      awaitOnly: !!msg.awaitOnly,
+      wave: !!msg.waveKey,
+      visible: document.visibilityState,
+    });
+    try {
+      const res = await runStepOuter(msg);
+      const r = res || {};
+      diag("step.end", {
+        at: location.href,
+        pinUrl: stepPinHrefAtEnd || "",
+        ok: !!r.ok,
+        moved: !!r.moved,
+        gone: !!r.gone,
+        paused: !!r.paused,
+        canceled: !!r.canceled,
+        error: r.error || "",
+        ms: Date.now() - t0,
+      });
+      return res;
+    } catch (e) {
+      diag("step.threw", { at: location.href, error: String((e && e.message) || e), ms: Date.now() - t0 });
+      throw e;
+    }
+  }
+  let stepPinHrefAtEnd = null;
+
+  async function runStepOuter(msg) {
     const stop = startHeartbeat(msg.runId);
     // Watched for the whole life of the step, so a Pause pressed in ANY of the
     // run's chats reaches this one at once rather than at its next poll.
@@ -1187,6 +1237,7 @@
     try {
       return await runStepInner(msg);
     } finally {
+      stepPinHrefAtEnd = stepPinHref;
       stepPin = stepPinHref = null;
       activeStep = null;
       unwatch();
@@ -1267,6 +1318,7 @@
     // The conversation this tab was given the step in (the worker opened or
     // found it at the chat's recorded address), or none yet for a fresh chat.
     pinStep(location.href);
+    diag("step.pinned", { at: location.href, pinned: !!stepPin, editor: !!C.findEditor() });
     if (conversationUuid()) {
       const until = Date.now() + 10000;
       while (Date.now() < until && !assistantMessages().length) await C.sleep(400);
@@ -1327,6 +1379,15 @@
         coworkProjectId: msg.coworkProjectId || null,
         stop: () => halted,
       });
+      diag("step.sent", {
+        at: location.href,
+        ok: !!sent.ok,
+        halted: sent.halted || "",
+        error: sent.error || "",
+        notes: sent.notes || [],
+        fileCount: (files || []).length,
+        textChars: (msg.text || "").length,
+      });
       if (sent.notes && sent.notes.length) notes.push.apply(notes, sent.notes);
       if (sent.halted)
         return await standDown(
@@ -1339,6 +1400,7 @@
         return { ok: false, error: sent.error, note: notes.join("; ") || null };
       sentAt = Date.now();
       let url = await settledUrl(20000);
+      diag("step.landed", { url: url, settled: W.settledOnConversation(url), pinnedBefore: !!stepPin });
       // Where the message landed is the step's conversation from here on.
       if (!stepPin && W.settledOnConversation(url)) pinStep(url);
       if (stepPinHref) url = stepPinHref;
@@ -1560,6 +1622,7 @@
     const { text, via, reason, copyWhy } = apiText
       ? { text: apiText, via: "api" }
       : await harvestReply(el);
+    diag("step.reply", { at: location.href, via: via || "", chars: (text || "").length, copyWhy: copyWhy || "", why: reason || "" });
     if (!text)
       return {
         ok: false,

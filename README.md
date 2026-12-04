@@ -2365,6 +2365,53 @@ none is open anywhere do they all open in a new window. A run that adopts a
 window this way keeps using it for later steps. This is the only place a run's window is given focus —
 everywhere else it stays behind what you're doing.
 
+### Diagnostics: how a run went wrong
+
+**Options → Diagnostics** keeps a record of what every run did, step by step,
+for when one goes wrong:
+
+- every change to a run, whoever made it: created, status, the step reached,
+  **the conversation recorded for each chat** (and whether it replaced an
+  earlier one), errors, the window it settled on;
+- each step handed to a page: the tab and window it went to, what that tab was
+  showing, and how the tab was chosen (the run's own, an open tab already on
+  the conversation, or a new one);
+- what the page found: the address it was on, the conversation it expected, and
+  whether it pinned the step; how the send went (the send's own notes, timings
+  included); where the message landed; where the reply was read from (the copy
+  box, the conversation API or the page) and how long it was; a step that found
+  its chat's conversation gone, or its tab moved to another;
+- each step's result as the worker received it, with how long it took, and each
+  Next run request.
+
+**No real value from any pseudonym key, and no case name or number, is in it.**
+That is enforced three ways (`src/diaglog.js`):
+
+1. **By shape.** An entry holds ids, counts, timings, flags and claude.ai
+   addresses reduced to their path (a conversation's id says nothing about a
+   case). Fields that carry a matter's words by nature are dropped whatever
+   they hold: a run's name, a prompt, a reply, a file name, a case folder, a
+   title, an eCourt address.
+2. **Scrubbed when written.** Every string that is kept, such as an error or a
+   note, loses every case number (both LASC shapes) and every real value of
+   every key in the library and the master key. Each word of four letters or
+   more in a real value goes too, so a short form the key has no row for
+   ("Burger King" of "Burger King, Inc.") is caught. So does every run's own
+   name and case folder.
+3. **Scrubbed again** when the card shows the log and when it is copied or
+   saved, against the keys loaded at that moment. A key loaded after an entry
+   was written still scrubs it.
+
+Runs are identified by the first eight characters of their id. A case is told
+apart from another by a salted hash of its folder, using a salt that never
+leaves this browser, and the copy or file replaces each hash with "case 1",
+"case 2". **Copy** puts the whole log on the clipboard as text, ready to paste
+into a chat. **Download…** saves it as `Claude Extension Diagnostics <date
+time>.json`. Each also carries a summary of the runs the log mentions: status,
+step, run number and the conversation recorded for each chat, with no names.
+The log keeps the last 4,000 entries. **Clear** empties it. Only the worker
+writes it; pages send their entries there (`cum-diag`).
+
 ## Incognito recovery
 
 claude.ai doesn't save an incognito chat — that's the point of one — so closing
@@ -4919,6 +4966,8 @@ src/titles.js          A conversation's name, numbered where an earlier one has 
 src/jobstore.js        Pure scheduled-send job model
 src/workflow.js        Pure multi-chat workflow model, run state + pre-built
 src/wfexport.js        Workflow export/import bundles: what travels (pure)
+src/diaglog.js         The diagnostics log: entries, scrubbing, export (pure)
+src/diag-view.js       Options' Diagnostics card: show, copy, save, clear
 src/dropdir.js         A dropped folder, taken apart: walk, skips, caps, case folders (pure)
 src/cowork.js          Chat/Cowork surface + permission modes (pure)
 src/inject.js          MAIN-world interceptor + proactive baseline fetch

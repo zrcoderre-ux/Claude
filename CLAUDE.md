@@ -38,7 +38,7 @@ changing behaviour.
 The layout that matters for testing: logic with no DOM/`chrome` dependency lives
 in its own module under `src/` and is `require`-able from `test/`
 (`harvest.js`, `estimate.js`, `log.js`, `predict.js`, `daily.js`, `weeks.js`, `titles.js`, `usagewarn.js`, `weights.js`,
-`split.js`, `jobstore.js`, `status.js`, `workflow.js`, `wfusage.js`, `wfexport.js`, `dropdir.js`, `folderup.js`, `pdfflag.js`, `masterkey.js`, `toc.js`, `mdexport.js`, `incognito.js`, `cowork.js`, `xlsxread.js`, `pseudo.js`, `pseudomark.js`, `keyfile.js`, `faking.js`, `leaks.js`, `neverfake.js`, `pdfplusrun.js`, `pdfplusstatus.js`, `dodge.js`). Everything
+`split.js`, `jobstore.js`, `status.js`, `workflow.js`, `wfusage.js`, `wfexport.js`, `dropdir.js`, `folderup.js`, `pdfflag.js`, `masterkey.js`, `toc.js`, `mdexport.js`, `incognito.js`, `cowork.js`, `xlsxread.js`, `pseudo.js`, `pseudomark.js`, `keyfile.js`, `faking.js`, `leaks.js`, `neverfake.js`, `pdfplusrun.js`, `pdfplusstatus.js`, `dodge.js`, `diaglog.js`). Everything
 else — `content.js`,
 `background.js`, `inject.js`, `options.js`, `popup.js` — is wiring around them.
 When adding a decision worth testing, put the decision in a pure module rather
@@ -100,6 +100,13 @@ than inline in the wiring.
   The same holds for a pseudonym ADDED by hand (`added`, `P.addPseudonym`, a
   selection right-clicked in a message): `keepKeyFacts` lays those pairs back
   over the fresh parse before it takes the removed names out.
+- **The diagnostics log never carries the matter** (owner, December 2026: no
+  real value from any pseudonym key, no case name or number). Anything added to
+  it goes through `diag()` (the worker) or `cum-diag` (a page), which the
+  worker passes through `CUMDiagLog.makeEntry`: a field named for the matter's
+  words is dropped (`DENY`), and every string is scrubbed. Log ids, counts,
+  timings and addresses; never put a name, prompt, reply or file name in a
+  field under some other name.
 - **claude.ai's DOM and API shapes are unversioned.** Match button labels exactly,
   guard every parse, and keep the heuristics in a tested pure module so a shape
   change is a small edit rather than an investigation.

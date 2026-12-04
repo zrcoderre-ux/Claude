@@ -19,6 +19,9 @@ importScripts(
   "jobstore.js",
   "status.js",
   "workflow.js",
+  // The diagnostics log: written here only, scrubbed of every key's real
+  // values and every case name and number (see diaglog.js).
+  "diaglog.js",
   "wfusage.js",
   "incognito.js",
   "cowork.js",
@@ -721,6 +724,60 @@ async function chatTitleFor(run, chatName) {
     title: W.chatTitle(run, chatName, plan.mode === "clean" ? P.nameCleaner(rec.key) : null),
     held: null,
   };
+}
+
+// ---- the diagnostics log ----------------------------------------------------
+//
+// What runs did, step by step, for finding out how one went wrong — with no
+// real value from any pseudonym key, no case name and no case number in it
+// (src/diaglog.js says how). Written only here: pages send their entries with
+// cum-diag, so one writer appends and none is lost to a race. Entries queue
+// and go to storage together a moment later.
+const DIAG = self.CUMDiagLog;
+let diagQueue = [];
+let diagTimer = null;
+let diagKeySecrets = null; // from the key library and master key; dropped when either changes
+let diagSalt = null;
+function diag(kind, fields) {
+  if (!DIAG) return;
+  diagQueue.push({ kind: kind, fields: fields || {}, t: Date.now() });
+  if (!diagTimer) diagTimer = setTimeout(flushDiag, 400);
+}
+async function diagSaltNow() {
+  if (diagSalt) return diagSalt;
+  const had = (await get(DIAG.SALT_KEY))[DIAG.SALT_KEY];
+  if (typeof had === "string" && had.length >= 16) return (diagSalt = had);
+  const fresh = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => ("0" + b.toString(16)).slice(-2)).join("");
+  await set({ [DIAG.SALT_KEY]: fresh });
+  return (diagSalt = fresh);
+}
+async function flushDiag() {
+  diagTimer = null;
+  const batch = diagQueue;
+  diagQueue = [];
+  if (!batch.length || !DIAG) return;
+  try {
+    if (!diagKeySecrets) {
+      const got = await get([PSEUDO_KEYS_KEY, MASTER_KEY]);
+      diagKeySecrets = DIAG.secretsFrom(got[PSEUDO_KEYS_KEY] || {}, [], got[MASTER_KEY] || null);
+    }
+    const runs = await readRuns();
+    const byId = new Map(runs.map((r) => [r.id, r]));
+    const secrets = DIAG.secretsFrom({}, runs).concat(diagKeySecrets).sort((a, b) => b.length - a.length);
+    const salt = await diagSaltNow();
+    const entries = batch.map((b) => {
+      const f = Object.assign({}, b.fields);
+      // A case told apart from another without being named: see caseTag.
+      const r = f.run && byId.get(f.run);
+      if (r && r.pdfplusOrigin && !f.caseTag) f.caseTag = DIAG.caseTag(r.pdfplusOrigin.folderName, salt);
+      return DIAG.makeEntry(b.kind, f, secrets, b.t);
+    });
+    const log = (await get(DIAG.KEY))[DIAG.KEY] || [];
+    await set({ [DIAG.KEY]: DIAG.append(log, entries) });
+  } catch (e) {
+    /* a diagnostics write never stands in the way of the work */
+  }
+  if (diagQueue.length && !diagTimer) diagTimer = setTimeout(flushDiag, 400);
 }
 
 async function saveRun(run) {
@@ -1491,6 +1548,7 @@ async function stepTab(run, savedUrl, chat, chatId) {
       // The run's own window stays its home here; a NEW chat follows the
       // run's chats to where they are now (runTab, runChatsHome).
       const home = typeof run.windowId === "number" ? run.windowId : known.windowId;
+      diag("step.tab", { run: run.id, chat: chatId, url: savedUrl, how: "the tab this run opened for it", tabId: known.id, tabUrl: known.url, windowId: home });
       return { tab: known, windowId: home };
     }
   }
@@ -1498,6 +1556,14 @@ async function stepTab(run, savedUrl, chat, chatId) {
   // fresh composer is /new, and matching THAT against a shared window's tabs
   // would hand the step whatever new chat you happened to have open.
   const { tab, windowId, created } = await runTab(run, url, !!savedUrl);
+  diag("step.tab", {
+    run: run && run.id,
+    chat: chatId,
+    url: url,
+    how: !tab ? "no tab could be opened" : created ? (savedUrl ? "opened at its conversation" : "opened fresh") : "an open tab showing its conversation",
+    tabId: tab ? tab.id : null,
+    windowId: windowId,
+  });
   if (!tab) return { tab: null, windowId: null };
   // Every tab a chat's step runs in is remembered — a fresh one so a retry
   // can close it, any one so a later step can find it after it has moved.
@@ -1513,6 +1579,47 @@ async function stepTab(run, savedUrl, chat, chatId) {
 // retries — once it has the message, it owns the step (which can take the better
 // part of an hour), and this waits.
 async function sendStep(tabId, payload) {
+  const t0 = Date.now();
+  const p = payload || {};
+  let where = null;
+  try {
+    const t = await chrome.tabs.get(tabId);
+    where = t ? { tabUrl: t.url || t.pendingUrl || "", windowId: t.windowId, discarded: !!t.discarded } : null;
+  } catch (e) {
+    where = { gone: true };
+  }
+  diag("step.dispatch", Object.assign({
+    run: p.runId,
+    type: p.type,
+    stepIndex: p.stepIndex,
+    chat: p.chatId,
+    awaitOnly: !!p.awaitOnly,
+    wave: !!p.waveKey,
+    expectUrl: p.expectUrl || "",
+    fileCount: Array.isArray(p.files) ? p.files.length : 0,
+    textChars: typeof p.text === "string" ? p.text.length : 0,
+    tabId: tabId,
+  }, where || {}));
+  const res = await sendStepInner(tabId, payload);
+  const r = res || {};
+  diag("step.result", {
+    run: p.runId,
+    type: p.type,
+    stepIndex: p.stepIndex,
+    chat: p.chatId,
+    tabId: tabId,
+    ok: !!r.ok,
+    moved: !!r.moved,
+    gone: !!r.gone,
+    paused: !!r.paused,
+    canceled: !!r.canceled,
+    error: r.error || "",
+    note: r.note || "",
+    ms: Date.now() - t0,
+  });
+  return res;
+}
+async function sendStepInner(tabId, payload) {
   // A tab Chrome discarded to save memory has no content script at all until
   // it reloads, and a Cowork page is exactly the heavy, long-idle background
   // tab that gets discarded. Messaging it retries into a void; reloading it
@@ -2904,6 +3011,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
   }
+  // A page's diagnostics entry: scrubbed and written here (flushDiag).
+  if (msg && msg.type === "cum-diag" && typeof msg.kind === "string") {
+    const tab = sender && sender.tab;
+    diag(
+      "page." + msg.kind.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 32),
+      Object.assign({}, msg.fields && typeof msg.fields === "object" ? msg.fields : {}, {
+        tabId: tab ? tab.id : null,
+        windowId: tab ? tab.windowId : null,
+      })
+    );
+    sendResponse({ ok: true });
+    return true;
+  }
   if (msg && msg.type === "cum-pdfplus-again" && msg.runId && msg.workflowId) {
     (async () => {
       const RQ = self.CUMPdfPlusRun;
@@ -2922,6 +3042,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         windowId: from && typeof from.windowId === "number" ? from.windowId : null,
       });
       if (!req) return { ok: false, error: "the request could not be made" };
+      diag("nextrun.request", { run: run.id, fromChatUrl: from && from.url, windowId: from ? from.windowId : null, paste: !!msg.paste, pasteChars: req.pasteText ? req.pasteText.length : 0 });
       await chrome.storage.local.set({ [RQ.AGAIN_KEY]: req });
       const url = chrome.runtime.getURL("src/options.html") + "#workflows&pdfplus-again";
       try {
@@ -3774,6 +3895,16 @@ async function writePdfPlusStatus(force) {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  // The diagnostics log: every run's changes, whoever wrote them.
+  if (DIAG) {
+    if (changes[PSEUDO_KEYS_KEY] || changes[MASTER_KEY]) diagKeySecrets = null;
+    for (const k of Object.keys(changes)) {
+      let list = null;
+      if (k.indexOf(W.RUN_PREFIX) === 0) list = DIAG.runChanges(changes[k].oldValue, changes[k].newValue);
+      else if (k.indexOf("cum_wf_wave_") === 0) list = DIAG.memberChanges(k, changes[k].oldValue, changes[k].newValue);
+      if (list) for (const c of list) diag(c.kind, c.fields);
+    }
+  }
   // PDF+'s Home: a run changed, or one going beat (the refresh is decided there).
   // The workflows too: PDF+'s Claude button lists them.
   if (Object.keys(changes).some((k) => k === W.RUN_IDS_KEY || k === WORKFLOWS_KEY || k.indexOf(W.RUN_PREFIX) === 0 || k.indexOf(W.BEAT_PREFIX) === 0)) pdfplusStatusSoon();
