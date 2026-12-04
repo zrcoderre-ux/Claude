@@ -135,6 +135,7 @@
   // interrupt it with a Continue click.
   function isGenerating() {
     const stop =
+      document.querySelector('[data-testid="chat-input-stop"]') ||
       document.querySelector('button[aria-label*="Stop" i]') ||
       document.querySelector('[data-testid="stop-button"]');
     return !!(stop && isClickable(stop));

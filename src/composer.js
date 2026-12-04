@@ -153,6 +153,7 @@
   // chat, "Send" on Claude Code).
   function findSend() {
     return (
+      pick(document.querySelectorAll('[data-testid="chat-input-send"]')) ||
       pick(document.querySelectorAll('button[aria-label="Send message"]')) ||
       pick(document.querySelectorAll('button[aria-label="Send Message"]')) ||
       pick(document.querySelectorAll('button[aria-label*="Send message" i]')) ||
@@ -166,6 +167,7 @@
   // Claude is mid-turn when a Stop control is on screen.
   function findStop() {
     const stop =
+      document.querySelector('[data-testid="chat-input-stop"]') ||
       document.querySelector('button[aria-label*="Stop" i]') ||
       document.querySelector('[data-testid="stop-button"]');
     return stop && isVisible(stop) ? stop : null;
