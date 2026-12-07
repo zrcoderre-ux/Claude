@@ -1867,6 +1867,17 @@ async function harvestChat(run, source, chatId, chatName) {
         "this run has no conversation recorded for " + chatName +
         " — paste its chat link in, or carry on without re-reading it",
     };
+  // A project page or a fresh composer is where a chat STARTS, not its
+  // conversation: reading one hands on nothing, or the wrong thing. Say so
+  // rather than open it (the owner, 2026-12-07: Fix & continue re-reading a
+  // project page because a paused step never recorded its chat).
+  if (!W.stepConversation(url))
+    return {
+      ok: false,
+      error:
+        "this run has only the page " + chatName + " started from, not its conversation" +
+        " — paste its chat link in, or carry on without re-reading it",
+    };
   const { tab, windowId } = await stepTab(run, url, W.getChat(source, chatId) || {}, chatId);
   if (!tab) return { ok: false, error: "could not open " + chatName };
   if (windowId != null && windowId !== run.windowId) await saveRun(W.withWindow(run, windowId));
@@ -3554,8 +3565,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (patch.refetchCarry) {
         const wf = W.getWorkflow((await get(WORKFLOWS_KEY))[WORKFLOWS_KEY] || [], run.workflowId);
         if (!wf) return { ok: false, error: "its workflow was deleted" };
-        await saveRun(revised); // so the harvest can heartbeat against it
-        const got = await refetchCarry(revised, wf);
+        // Held as being driven while the hand-off is re-read. The run is saved
+        // running and idle below, which is exactly what the watchdog's pickup
+        // starts, and it did: the next step went out carrying the OLD hand-off
+        // seconds into the re-read, before the re-read had finished (the
+        // owner, 2026-12-07, case 8: twice). driveRun skips a run in here.
+        const holding = !drivingRuns.has(msg.runId);
+        if (holding) drivingRuns.add(msg.runId);
+        let got;
+        try {
+          await saveRun(revised); // so the harvest can heartbeat against it
+          got = await refetchCarry(revised, wf);
+        } finally {
+          if (holding) drivingRuns.delete(msg.runId);
+        }
+        // The re-read may have opened its chat in a new window and made that
+        // the run's; saving `revised` as it was would put the old one back.
+        const now = await readRun(msg.runId);
+        if (now && now.windowId !== revised.windowId) revised = W.withWindow(revised, now.windowId);
         if (!got.ok) {
           // A harvest the operator canceled mid-way is a decision, not a
           // failure: the cancel has already written the run's own status, and

@@ -1505,6 +1505,15 @@
       moved,
     } = waited;
     if (moved) return movedResult(true, notes);
+    // However the wait ended, the conversation this step's message went into
+    // is the chat's from now on. Recorded here, before any pause or failure
+    // returns, so a resume or Fix & continue comes back to it instead of the
+    // project page the send started from (W.adoptConversation).
+    if (!msg.waveKey && msg.chatId)
+      await updateRun(runId, (r) => {
+        const next = W.adoptConversation(r, msg.chatId, stepPinHref || location.href);
+        return next === r ? null : next;
+      });
     if (haltedWhileWaiting)
       return await standDown(
         runId,
