@@ -3298,6 +3298,39 @@
   }
 
   /**
+   * The conversation a step's message started, written into the run when the
+   * step ends WITHOUT a result: paused (usage ran out, the reply was
+   * interrupted, no ruling), failed or stopped. Only the success path used to
+   * record where the page had got to, and a step sent from a project page
+   * records the project page at the send when claude.ai hasn't yet moved the
+   * tab to the new chat. A step that then paused left the run pointing at an
+   * empty composer: Resume waited there an hour for a reply that could not
+   * appear, Fix & continue re-read nothing, and the run refused its own
+   * window, because the tab holding the real conversation was one it had
+   * never heard of (the owner, 2026-12-07, case 8's run).
+   *
+   * Fills the record only where it holds no conversation (empty, a project
+   * page, a fresh composer). A conversation already recorded is never replaced
+   * here: a tab moved elsewhere mid-step is leftConversation's business, not a
+   * new address for the chat. Returns the run itself when nothing changes.
+   */
+  function adoptConversation(run, chatId, href) {
+    if (!run || !chatId) return run;
+    const at = str(href);
+    if (!settledOnConversation(at) || !stepConversation(at)) return run;
+    const had = (run.chats || {})[chatId] || {};
+    if (had.url && stepConversation(had.url)) return run;
+    const chats = Object.assign({}, run.chats, {
+      [chatId]: Object.assign({}, had, {
+        url: at,
+        // As markSent: the run opened it unless the operator gave it a link.
+        opened: !!(had.opened || !had.url || !stepConversation(had.url)),
+      }),
+    });
+    return Object.assign({}, run, { chats: chats });
+  }
+
+  /**
    * Whether this run may (re)name this conversation — `saved` being the run's
    * own record for the chat (run.chats[chatId]).
    *
@@ -4385,6 +4418,7 @@
     heartbeat,
     withWindow,
     applyStepResult,
+    adoptConversation,
     applyWaveResult,
     stepWaves,
     stepLabels,

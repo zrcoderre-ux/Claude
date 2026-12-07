@@ -4279,3 +4279,28 @@ test("settleReason: the page's own streaming flag turning false ends the turn in
   // Never while the page still says it is working.
   assert.equal(W.settleReason(Object.assign({ unchangedMs: 4000, domDone: true, generating: true }, blind)), null);
 });
+
+test("adoptConversation: a step that paused after its send from a project page records the chat it started", () => {
+  const project = "https://claude.ai/cowork/project/019f3fcd-9b35-7715-b2cc-b227512b5459";
+  const conv = "https://claude.ai/chat/302f6307-d650-4c9e-ac4d-ee88f38b7c54";
+  const other = "https://claude.ai/chat/de9e9bdb-31fd-4eaf-a251-d172a35363a6";
+  const run = { id: "r", chats: { A: { url: project, opened: true }, B: { url: other, opened: true } } };
+  // The project page the send started from is replaced by the conversation.
+  const next = W.adoptConversation(run, "A", conv);
+  assert.equal(next.chats.A.url, conv);
+  assert.equal(next.chats.A.opened, true);
+  assert.equal(next.chats.B.url, other);
+  assert.equal(run.chats.A.url, project); // the run given is not changed
+  // An empty record, too, and the run opened it.
+  const empty = W.adoptConversation({ id: "r", chats: {} }, "A", conv);
+  assert.equal(empty.chats.A.url, conv);
+  assert.equal(empty.chats.A.opened, true);
+  // A conversation already recorded is never replaced here.
+  assert.equal(W.adoptConversation(run, "B", conv), run);
+  // Nothing to record while the page is still on a project page or /new.
+  assert.equal(W.adoptConversation(run, "A", project), run);
+  assert.equal(W.adoptConversation(run, "A", "https://claude.ai/project/019f3fcd-9b35-7715-b2cc-b227512b5459"), run);
+  assert.equal(W.adoptConversation(run, "A", "https://claude.ai/new"), run);
+  assert.equal(W.adoptConversation(run, "", conv), run);
+  assert.equal(W.adoptConversation(null, "A", conv), null);
+});
