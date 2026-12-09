@@ -63,6 +63,17 @@ than inline in the wiring.
   before the tab was reloaded; the tabs open at install/reload are now listed
   (`cum_orphan_tabs`, `noteOrphanTabs`) and one that finds nobody listening is
   reloaded straight away. Keep the ladder for a page that is merely busy.
+- **A send from a project page records the PROJECT PAGE until claude.ai moves
+  the tab.** That can take longer than the 20 s the page waits after a send
+  with a file. Anything that takes the step back up before the run learns the
+  real address must not treat the project page as the chat's conversation: the
+  page adopts the address the moment it settles (`adoptWhenSettled`,
+  `adoptHere`), and the worker takes the run's own tab at a conversation no run
+  has recorded (`W.knownTabFor`, `knownChatTab`). Reopening the project page
+  "at its conversation" waited an hour for a reply that could not come.
+- **Storage read-modify-writes in the worker run one at a time.** The
+  diagnostics flush and the case-window record (`noteCaseWindow`) are
+  serialized; two overlapping ones lost entries (the Dec 9 export).
 - **An automation that fails to act must fail LOUDLY, not silently.** A scheduled
   send that quietly never leaves is worse than one that errors. Every gate that
   can hold a job needs a ceiling, a manual override, and a fail-open path when

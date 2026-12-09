@@ -117,3 +117,22 @@ test("urlShape: claude.ai paths kept, everything else reduced", () => {
   assert.equal(DL.urlShape("https://example.com/a"), "(example.com)");
   assert.equal(DL.urlShape(""), "");
 });
+
+test("scrub: a key's word is taken out where it is written as a name, not from the log's own prose", () => {
+  // Words a master key's values had made secrets in the owner's Dec 9 export.
+  const secrets = DL.secretsFrom({ k: { pairs: [{ real: "Running Springs Tool Co." }, { real: "Claude Opened" }] } }, []);
+  const s = DL.scrub("status running; opened fresh; the turn's tool prompts on claude.ai", secrets);
+  assert.equal(s, "status running; opened fresh; the turn's tool prompts on claude.ai");
+  const t = DL.scrub("attached the Running declaration and TOOL exhibit", secrets);
+  assert.doesNotMatch(t, /Running|TOOL/);
+  // A phrase is still matched whatever its case.
+  assert.doesNotMatch(DL.scrub("for running springs tool co.", secrets), /springs/i);
+});
+
+test("scrub: quoted names go whole; the extension's own lowercase tokens stay", () => {
+  const s = DL.scrub('named this chat "[case no.] Haverford Seaton 12/9/2026: Chat B"; project: "Smith Matters"', []);
+  assert.doesNotMatch(s, /Haverford|Seaton|Smith|2026/);
+  assert.equal((s.match(/"\[quoted\]"/g) || []).length, 2);
+  assert.equal(DL.scrub('no half named "cowork" among "" (0 halves)', []), 'no half named "cowork" among "" (0 halves)');
+  assert.doesNotMatch(DL.scrub("renamed “Vance Cadogan”", []), /Vance/);
+});

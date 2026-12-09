@@ -630,6 +630,39 @@
     return location.href;
   }
 
+  // The conversation this step is pinned to, written into the run as the
+  // chat's when the run holds none for it (W.adoptConversation).
+  async function adoptHere(runId, msg) {
+    if (msg.waveKey || !msg.chatId || !stepPinHref) return;
+    const href = stepPinHref;
+    let took = false;
+    await updateRun(runId, (r) => {
+      const next = W.adoptConversation(r, msg.chatId, href);
+      took = next !== r;
+      return took ? next : null;
+    });
+    if (took) diag("step.adopted", { at: href });
+  }
+
+  // Watch for the address a send from the project page settles on, and adopt
+  // it (pinning the step to it) the moment it does. Ends with the step: a
+  // later step in this tab has a pin of its own, or none and its own watch.
+  function adoptWhenSettled(runId, msg) {
+    if (msg.waveKey || !msg.chatId) return;
+    const mine = activeStep;
+    (async () => {
+      const until = Date.now() + 30 * 60 * 1000;
+      while (Date.now() < until && activeStep === mine && mine) {
+        if (stepPin) return adoptHere(runId, msg);
+        if (W.settledOnConversation(location.href) && W.stepConversation(location.href)) {
+          pinStep(location.href);
+          return adoptHere(runId, msg);
+        }
+        await C.sleep(2000);
+      }
+    })().catch(() => {});
+  }
+
   // ---- standing down ------------------------------------------------------
   //
   // Pause is a decision about the RUN, not about the tab it was pressed in. A
@@ -1330,6 +1363,12 @@
     // found it at the chat's recorded address), or none yet for a fresh chat.
     pinStep(location.href);
     diag("step.pinned", { at: location.href, pinned: !!stepPin, editor: !!C.findEditor() });
+    // Taken back up in the conversation a send from the project page went
+    // into, while the run still records the project page: the conversation is
+    // the chat's from now on (W.adoptConversation fills only a record that
+    // holds none). Written from here, after the worker's own saves of the
+    // run, so a stale copy it held cannot put the project page back.
+    if (msg.awaitOnly && stepPin) await adoptHere(runId, msg);
     if (conversationUuid()) {
       const until = Date.now() + 10000;
       while (Date.now() < until && !assistantMessages().length) await C.sleep(400);
@@ -1414,6 +1453,13 @@
       diag("step.landed", { url: url, settled: W.settledOnConversation(url), pinnedBefore: !!stepPin });
       // Where the message landed is the step's conversation from here on.
       if (!stepPin && W.settledOnConversation(url)) pinStep(url);
+      // Not yet anywhere: claude.ai moves the tab to the new chat when it is
+      // ready, often after these 20 seconds with a file going up. Until the
+      // run records that conversation, anything that takes the step back up
+      // (a worker restart, a pause, the watchdog) knows only the project
+      // page — so the address is recorded the moment it settles, not only
+      // when the reply is in.
+      else if (!stepPin) adoptWhenSettled(runId, msg);
       if (stepPinHref) url = stepPinHref;
       if (msg.waveKey) await memberSet(msg, { sent: true, url: url, sentAt: sentAt });
       else

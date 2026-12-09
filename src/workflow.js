@@ -3314,6 +3314,35 @@
    * here: a tab moved elsewhere mid-step is leftConversation's business, not a
    * new address for the chat. Returns the run itself when nothing changes.
    */
+  /**
+   * The tab a run opened for a chat, judged against what the run recorded for
+   * that chat (`savedHref`) and where the tab is now (`tabHref`):
+   *
+   *   "same"  — still the recorded address; use it as before.
+   *   "adopt" — the record holds no conversation (the send went out from a
+   *             project page or /new and claude.ai moved the tab to the new
+   *             chat only after the page stopped looking), and the tab now
+   *             shows a conversation no run has recorded (`claimed`, a test
+   *             over every run's recorded addresses): that conversation is
+   *             this chat's. Without this the worker reopened the PROJECT
+   *             PAGE "at its conversation" and waited there for a reply that
+   *             could not come — an hour, in case 8's run; and the case's
+   *             window, holding a conversation the run had never heard of,
+   *             was refused as not the case's own (the owner's Dec 9 export).
+   *   null    — anything else: the tab is not this chat's.
+   */
+  function knownTabFor(savedHref, tabHref, claimed, same) {
+    const eq = typeof same === "function" ? same : (a, b) => str(a) === str(b);
+    const saved = str(savedHref);
+    const at = str(tabHref);
+    if (!saved || !at) return null;
+    if (eq(at, saved)) return "same";
+    if (stepConversation(saved)) return null;
+    if (!settledOnConversation(at) || !stepConversation(at)) return null;
+    if (typeof claimed === "function" && claimed(at)) return null;
+    return "adopt";
+  }
+
   function adoptConversation(run, chatId, href) {
     if (!run || !chatId) return run;
     const at = str(href);
@@ -4419,6 +4448,7 @@
     withWindow,
     applyStepResult,
     adoptConversation,
+    knownTabFor,
     applyWaveResult,
     stepWaves,
     stepLabels,

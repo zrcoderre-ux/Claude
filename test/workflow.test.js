@@ -4304,3 +4304,23 @@ test("adoptConversation: a step that paused after its send from a project page r
   assert.equal(W.adoptConversation(run, "", conv), run);
   assert.equal(W.adoptConversation(null, "A", conv), null);
 });
+
+test("knownTabFor: the tab a run opened is adopted at the chat's new conversation only when the record holds none", () => {
+  const PROJ = "https://claude.ai/cowork/project/019f3fcd-9b35-7715-b2cc-b227512b5459";
+  const CONV = "https://claude.ai/chat/12221a9e-b78f-4b15-aff4-d2bf42c18de5";
+  const OTHER = "https://claude.ai/chat/5c4df44a-91ce-4674-bb29-003e7c5072ec";
+  const none = () => false;
+  // Still where the run recorded it.
+  assert.equal(W.knownTabFor(CONV, CONV, none), "same");
+  assert.equal(W.knownTabFor(PROJ, PROJ, none), "same");
+  // Sent from the project page; claude.ai moved the tab on afterwards.
+  assert.equal(W.knownTabFor(PROJ, CONV, none), "adopt");
+  assert.equal(W.knownTabFor("https://claude.ai/new", CONV, none), "adopt");
+  // A conversation another run (or chat) has recorded is not this chat's.
+  assert.equal(W.knownTabFor(PROJ, CONV, (u) => u === CONV), null);
+  // A recorded conversation is never swapped for another one.
+  assert.equal(W.knownTabFor(OTHER, CONV, none), null);
+  // Not settled on a conversation: nothing to adopt.
+  assert.equal(W.knownTabFor(PROJ, "https://claude.ai/recents", none), null);
+  assert.equal(W.knownTabFor("", CONV, none), null);
+});
