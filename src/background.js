@@ -738,10 +738,20 @@ let diagQueue = [];
 let diagTimer = null;
 let diagKeySecrets = null; // from the key library and master key; dropped when either changes
 let diagSalt = null;
+// Flushes run one at a time. A flush awaits the key library, every run and
+// the log before it writes, and with four or five runs going that took longer
+// than the 400 ms timer: the next flush read the log before the first had
+// written it, and the later write took the earlier batch with it (the owner's
+// Dec 9 export: page.step.start with no step.dispatch, a run's chat with no
+// run.chat, a step's reply with no page.step.end).
+let diagFlushing = Promise.resolve();
 function diag(kind, fields) {
   if (!DIAG) return;
   diagQueue.push({ kind: kind, fields: fields || {}, t: Date.now() });
-  if (!diagTimer) diagTimer = setTimeout(flushDiag, 400);
+  if (!diagTimer) diagTimer = setTimeout(queueDiagFlush, 400);
+}
+function queueDiagFlush() {
+  diagFlushing = diagFlushing.then(flushDiag, flushDiag);
 }
 async function diagSaltNow() {
   if (diagSalt) return diagSalt;
@@ -777,7 +787,7 @@ async function flushDiag() {
   } catch (e) {
     /* a diagnostics write never stands in the way of the work */
   }
-  if (diagQueue.length && !diagTimer) diagTimer = setTimeout(flushDiag, 400);
+  if (diagQueue.length && !diagTimer) diagTimer = setTimeout(queueDiagFlush, 400);
 }
 
 async function saveRun(run) {
@@ -1418,7 +1428,17 @@ async function madeCaseWindows() {
     return {};
   }
 }
-async function noteCaseWindow(windowId, key) {
+// One at a time, for the same reason as the diagnostics flush: two runs for
+// two cases starting together each read the record, and the second write
+// dropped the first case's window from it — which then no longer counted as
+// that case's own, and its next step was refused it and opened a new window.
+let caseWindowNoting = Promise.resolve();
+function noteCaseWindow(windowId, key) {
+  const go = () => noteCaseWindowNow(windowId, key);
+  caseWindowNoting = caseWindowNoting.then(go, go);
+  return caseWindowNoting;
+}
+async function noteCaseWindowNow(windowId, key) {
   if (windowId == null || !key) return;
   try {
     const had = await madeCaseWindows();
@@ -1626,15 +1646,37 @@ async function closeOrphanTab(runId, chatId, url) {
 // it; looking only there opened the conversation a second time. Known by the
 // id the run itself recorded, and only believed while its address is still
 // the conversation, so a tab you opened stays yours and a reused id is ignored.
+// And where the record holds no conversation yet — the send went out from a
+// project page and claude.ai moved the tab on only later — a tab that now
+// shows a conversation no run has recorded is that chat's, and the run takes
+// its address (W.knownTabFor). `adopted` says which of the two it was.
 async function knownChatTab(runId, chatId, savedUrl) {
   const id = (await readOpenedTabs(runId))[chatId];
   if (typeof id !== "number") return null;
+  let t = null;
   try {
-    const t = await chrome.tabs.get(id);
-    return t && t.url && J.sameConversationUrl(t.url, savedUrl) ? t : null;
+    t = await chrome.tabs.get(id);
   } catch (e) {
     return null;
   }
+  if (!t || !t.url) return null;
+  const same = (a, b) => J.sameConversationUrl(a, b);
+  let claimed = null;
+  if (!W.stepConversation(savedUrl)) {
+    const recorded = [];
+    for (const r of await readRuns())
+      for (const c of Object.values((r && r.chats) || {})) if (c && c.url) recorded.push(c.url);
+    claimed = (u) => recorded.some((x) => same(u, x));
+  }
+  const how = W.knownTabFor(savedUrl, t.url, claimed, same);
+  if (!how) return null;
+  if (how === "adopt") {
+    const fresh = await readRun(runId);
+    const next = fresh ? W.adoptConversation(fresh, chatId, t.url) : null;
+    if (next && next !== fresh) await saveRun(next);
+    diag("step.adopted", { run: runId, chat: chatId, url: t.url, wasUrl: savedUrl, tabId: t.id });
+  }
+  return t;
 }
 
 async function stepTab(run, savedUrl, chat, chatId) {
@@ -1655,7 +1697,7 @@ async function stepTab(run, savedUrl, chat, chatId) {
         const fits = await caseWindowTest(W.runCaseKey(run), run.caseWindowUrl);
         if (fits && !(await fits(home))) home = typeof run.windowId === "number" ? run.windowId : null;
       }
-      diag("step.tab", { run: run.id, chat: chatId, url: savedUrl, how: "the tab this run opened for it", tabId: known.id, tabUrl: known.url, windowId: home });
+      diag("step.tab", { run: run.id, chat: chatId, url: savedUrl, how: J.sameConversationUrl(known.url, savedUrl) ? "the tab this run opened for it" : "the tab this run opened for it, now at the chat's new conversation", tabId: known.id, tabUrl: known.url, windowId: home });
       return { tab: known, windowId: home };
     }
   }
