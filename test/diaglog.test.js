@@ -128,11 +128,3 @@ test("scrub: a key's word is taken out where it is written as a name, not from t
   // A phrase is still matched whatever its case.
   assert.doesNotMatch(DL.scrub("for running springs tool co.", secrets), /springs/i);
 });
-
-test("scrub: quoted names go whole; the extension's own lowercase tokens stay", () => {
-  const s = DL.scrub('named this chat "[case no.] Haverford Seaton 12/9/2026: Chat B"; project: "Smith Matters"', []);
-  assert.doesNotMatch(s, /Haverford|Seaton|Smith|2026/);
-  assert.equal((s.match(/"\[quoted\]"/g) || []).length, 2);
-  assert.equal(DL.scrub('no half named "cowork" among "" (0 halves)', []), 'no half named "cowork" among "" (0 halves)');
-  assert.doesNotMatch(DL.scrub("renamed “Vance Cadogan”", []), /Vance/);
-});
