@@ -183,25 +183,9 @@
    * `text` with every case number and every secret taken out. Case- and
    * spacing-insensitive, so "ACME  corp" goes the way "Acme Corp" does.
    */
-  // Quoted text in a note or an error is a NAME by nature: the project a send
-  // chose, the title a chat was given (the Dec 9 export carried a chat's
-  // title, party names and all, inside a rename note). Taken out whole, unless
-  // it is plainly the extension's own lowercase token ("cowork", "") — no
-  // capital and no digit in it.
-  const QUOTED_RES = [/"([^"\n]{1,400})"/g, /\u201C([^\u201D\n]{1,400})\u201D/g];
-  function unquote(s) {
-    let out = s;
-    for (const re of QUOTED_RES) {
-      re.lastIndex = 0;
-      out = out.replace(re, (all, inner) => (/[A-Z\u00C0-\u00DE0-9]/.test(inner) ? '"[quoted]"' : all));
-    }
-    return out;
-  }
-
   function scrub(text, secrets) {
     let s = str(text);
     if (!s) return s;
-    s = unquote(s);
     for (const re of CASE_NO_RES) {
       re.lastIndex = 0;
       s = s.replace(re, "[case no.]");
