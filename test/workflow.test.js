@@ -4324,3 +4324,36 @@ test("knownTabFor: the tab a run opened is adopted at the chat's new conversatio
   assert.equal(W.knownTabFor(PROJ, "https://claude.ai/recents", none), null);
   assert.equal(W.knownTabFor("", CONV, none), null);
 });
+
+// ---- what the log says of a take-back, and of a step that threw -------------
+
+test("stallFacts: how long a taken-back step had been quiet, and by which clock", () => {
+  const now = 1000000;
+  assert.deepEqual(W.stallFacts({ lastProgressAt: now - 240000 }, 0, now), {
+    progressAgoMs: 240000,
+    beat: "none",
+  });
+  assert.deepEqual(W.stallFacts({ lastProgressAt: now - 600000 }, now - 200000, now), {
+    progressAgoMs: 600000,
+    beatAgoMs: 200000,
+    beat: "after the last progress",
+  });
+  assert.equal(W.stallFacts({ lastProgressAt: now - 200000 }, now - 600000, now).beat, "before the last progress");
+  assert.deepEqual(W.stallFacts(null, undefined, now), { beat: "none" });
+});
+
+test("tabState: a discarded or frozen tab is said to be one", () => {
+  assert.equal(W.tabState(null), "gone");
+  assert.equal(W.tabState({ status: "complete" }), "live");
+  assert.equal(W.tabState({ status: "loading" }), "loading");
+  assert.equal(W.tabState({ status: "unloaded", discarded: true }), "discarded");
+  assert.equal(W.tabState({ status: "complete", frozen: true }), "frozen");
+  assert.equal(W.tabState({ status: "unloaded" }), "unloaded");
+});
+
+test("driveFailure: an exception as a run's error says it, on one line and cut short", () => {
+  assert.equal(W.driveFailure(new TypeError("x is not  a\nfunction")), "TypeError: x is not a function");
+  assert.equal(W.driveFailure("plain"), "Error: plain");
+  assert.equal(W.driveFailure(null), "Error");
+  assert.equal(W.driveFailure(new Error("y".repeat(500))).length, 200);
+});

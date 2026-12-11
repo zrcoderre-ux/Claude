@@ -2535,6 +2535,36 @@
     return { run: markError(next, message, now), stop: true, count: count, message: message };
   }
 
+  // What the log says of a take-back: how long the step had been quiet, and
+  // which of the two clocks was the later one (the page's beat, or the last
+  // thing the worker wrote).
+  function stallFacts(run, beatAt, now) {
+    const progress = run && typeof run.lastProgressAt === "number" ? run.lastProgressAt : 0;
+    const beat = typeof beatAt === "number" ? beatAt : 0;
+    const out = {};
+    if (progress) out.progressAgoMs = now - progress;
+    if (beat) out.beatAgoMs = now - beat;
+    out.beat = beat ? (beat >= progress ? "after the last progress" : "before the last progress") : "none";
+    return out;
+  }
+
+  // A tab's condition in one word, for the log: a discarded or frozen tab has
+  // no page running in it, and a step handed to one is handed to nobody.
+  function tabState(tab) {
+    if (!tab) return "gone";
+    if (tab.discarded) return "discarded";
+    if (tab.frozen) return "frozen";
+    return tab.status === "loading" ? "loading" : tab.status === "unloaded" ? "unloaded" : "live";
+  }
+
+  // An exception thrown while a step was being driven, as the run's error
+  // says it: the kind and the message, cut short.
+  function driveFailure(e) {
+    const name = (e && e.name) || "Error";
+    const msg = str(e && e.message ? e.message : e).replace(/\s+/g, " ").trim();
+    return (name + (msg ? ": " + msg : "")).slice(0, 200);
+  }
+
   // A page's own record of a step that failed in it. The worker normally writes
   // the error, but the worker is allowed to die while a page works, and a
   // failure reported to a dead worker is reported to nobody — the run sat at
@@ -4334,6 +4364,9 @@
     MAX_CHATS,
     STEP_TIMEOUT_MS,
     STALE_MS,
+    stallFacts,
+    tabState,
+    driveFailure,
     defaultChatName,
     newChatSlot,
     looksLikeChatUrl,
