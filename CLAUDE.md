@@ -74,6 +74,15 @@ than inline in the wiring.
 - **Storage read-modify-writes in the worker run one at a time.** The
   diagnostics flush and the case-window record (`noteCaseWindow`) are
   serialized; two overlapping ones lost entries (the Dec 9 export).
+- **The diagnostics log says where it has a hole, and why a step was taken
+  back.** A flush has a ceiling (`DIAG_FLUSH_MAX_MS`) and one that fails or is
+  given up on is counted and written by the next (`diag.lost`); every worker
+  start is an entry (`worker.start`), and every watchdog take-back
+  (`run.stall`: how long quiet, the page's beat, the step's tab and whether it
+  is live, discarded, frozen or gone). A step that throws while the worker
+  drives it stops the run with the exception (`driveRun`, `run.threw`), not
+  four take-backs later as "went quiet". The Dec 11 export had two runs
+  stopped that way and twenty minutes with no entry at all.
 - **An automation that fails to act must fail LOUDLY, not silently.** A scheduled
   send that quietly never leaves is worse than one that errors. Every gate that
   can hold a job needs a ceiling, a manual override, and a fail-open path when

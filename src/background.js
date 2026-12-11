@@ -117,6 +117,21 @@ function set(obj) {
     }
   });
 }
+// A write whose failure the caller hears (set() above answers the same either
+// way, which is right for a write nothing can be done about).
+function setOrThrow(obj) {
+  return new Promise((resolve, reject) => {
+    try {
+      chrome.storage.local.set(obj, () => {
+        const err = chrome.runtime.lastError;
+        if (err) reject(Object.assign(new Error(err.message || "storage write failed"), { name: "StorageError" }));
+        else resolve();
+      });
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function updateJob(id, patch) {
@@ -750,8 +765,46 @@ function diag(kind, fields) {
   diagQueue.push({ kind: kind, fields: fields || {}, t: Date.now() });
   if (!diagTimer) diagTimer = setTimeout(queueDiagFlush, 400);
 }
+// A flush that fails, or never comes back, used to cost its entries and say
+// nothing; and since flushes run one behind another, one that never came back
+// held every later entry until the worker died with them (the owner's Dec 11
+// export: twenty minutes with three runs going and not one entry, across four
+// take-backs of two steps). So each flush has a ceiling, and what a failed or
+// abandoned one cost is counted and written by the next that lands
+// (diag.lost) — a hole in the log that says it is one.
+const DIAG_FLUSH_MAX_MS = 20000;
+let diagLost = { entries: 0, flushes: 0, why: "" };
+function noteDiagLost(count, why) {
+  diagLost = { entries: diagLost.entries + count, flushes: diagLost.flushes + 1, why: why };
+}
 function queueDiagFlush() {
-  diagFlushing = diagFlushing.then(flushDiag, flushDiag);
+  const go = () => {
+    diagTimer = null;
+    const batch = diagQueue;
+    diagQueue = [];
+    if (!batch.length || !DIAG) return null;
+    let over = false;
+    let timer = null;
+    const ceiling = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        over = true;
+        noteDiagLost(batch.length, "timeout");
+        resolve();
+      }, DIAG_FLUSH_MAX_MS);
+    });
+    const work = flushDiag(batch).then(
+      () => void 0,
+      (e) => {
+        // Counted once: a flush given up on that fails later is already lost.
+        if (!over) noteDiagLost(batch.length, (e && e.name) || "Error");
+      }
+    );
+    return Promise.race([work, ceiling]).then(() => {
+      clearTimeout(timer);
+      if (diagQueue.length && !diagTimer) diagTimer = setTimeout(queueDiagFlush, 400);
+    });
+  };
+  diagFlushing = diagFlushing.then(go, go);
 }
 async function diagSaltNow() {
   if (diagSalt) return diagSalt;
@@ -761,33 +814,29 @@ async function diagSaltNow() {
   await set({ [DIAG.SALT_KEY]: fresh });
   return (diagSalt = fresh);
 }
-async function flushDiag() {
-  diagTimer = null;
-  const batch = diagQueue;
-  diagQueue = [];
-  if (!batch.length || !DIAG) return;
-  try {
-    if (!diagKeySecrets) {
-      const got = await get([PSEUDO_KEYS_KEY, MASTER_KEY]);
-      diagKeySecrets = DIAG.secretsFrom(got[PSEUDO_KEYS_KEY] || {}, [], got[MASTER_KEY] || null);
-    }
-    const runs = await readRuns();
-    const byId = new Map(runs.map((r) => [r.id, r]));
-    const secrets = DIAG.secretsFrom({}, runs).concat(diagKeySecrets).sort((a, b) => b.length - a.length);
-    const salt = await diagSaltNow();
-    const entries = batch.map((b) => {
-      const f = Object.assign({}, b.fields);
-      // A case told apart from another without being named: see caseTag.
-      const r = f.run && byId.get(f.run);
-      if (r && r.pdfplusOrigin && !f.caseTag) f.caseTag = DIAG.caseTag(r.pdfplusOrigin.folderName, salt);
-      return DIAG.makeEntry(b.kind, f, secrets, b.t);
-    });
-    const log = (await get(DIAG.KEY))[DIAG.KEY] || [];
-    await set({ [DIAG.KEY]: DIAG.append(log, entries) });
-  } catch (e) {
-    /* a diagnostics write never stands in the way of the work */
+async function flushDiag(batch) {
+  if (!diagKeySecrets) {
+    const got = await get([PSEUDO_KEYS_KEY, MASTER_KEY]);
+    diagKeySecrets = DIAG.secretsFrom(got[PSEUDO_KEYS_KEY] || {}, [], got[MASTER_KEY] || null);
   }
-  if (diagQueue.length && !diagTimer) diagTimer = setTimeout(queueDiagFlush, 400);
+  const runs = await readRuns();
+  const byId = new Map(runs.map((r) => [r.id, r]));
+  const secrets = DIAG.secretsFrom({}, runs).concat(diagKeySecrets).sort((a, b) => b.length - a.length);
+  const salt = await diagSaltNow();
+  const owed = diagLost;
+  const all = owed.entries
+    ? [{ kind: "diag.lost", fields: { entries: owed.entries, flushes: owed.flushes, why: owed.why }, t: batch[0].t }].concat(batch)
+    : batch;
+  const entries = all.map((b) => {
+    const f = Object.assign({}, b.fields);
+    // A case told apart from another without being named: see caseTag.
+    const r = f.run && byId.get(f.run);
+    if (r && r.pdfplusOrigin && !f.caseTag) f.caseTag = DIAG.caseTag(r.pdfplusOrigin.folderName, salt);
+    return DIAG.makeEntry(b.kind, f, secrets, b.t);
+  });
+  const log = (await get(DIAG.KEY))[DIAG.KEY] || [];
+  await setOrThrow({ [DIAG.KEY]: DIAG.append(log, entries) });
+  if (owed.entries) diagLost = { entries: diagLost.entries - owed.entries, flushes: diagLost.flushes - owed.flushes, why: diagLost.why };
 }
 
 async function saveRun(run) {
@@ -1733,7 +1782,7 @@ async function sendStep(tabId, payload) {
   let where = null;
   try {
     const t = await chrome.tabs.get(tabId);
-    where = t ? { tabUrl: t.url || t.pendingUrl || "", windowId: t.windowId, discarded: !!t.discarded } : null;
+    where = t ? { tabUrl: t.url || t.pendingUrl || "", windowId: t.windowId, discarded: !!t.discarded, tabState: W.tabState(t) } : null;
   } catch (e) {
     where = { gone: true };
   }
@@ -2232,7 +2281,31 @@ function waveMember(m, state, waveStartedAt) {
   };
 }
 
+// A step that THROWS on its way out (anything between taking the run up and
+// the page's answer) used to end here as a rejection nobody was waiting on:
+// the run stayed "running" at "sending" with nothing driving it, the watchdog
+// took it back three minutes later into the same throw, and after four of
+// those it stopped as "went quiet" — a tab blamed for a failure that never
+// reached one. The throw is the error, said on the run the first time.
 async function driveRun(runId, opts) {
+  try {
+    await driveRunInner(runId, opts);
+  } catch (e) {
+    const what = W.driveFailure(e);
+    diag("run.threw", { run: runId, error: what });
+    try {
+      const run = await readRun(runId);
+      if (run && run.status === "running") {
+        const message = "step " + (run.stepIndex + 1) + " could not be run — " + what;
+        await saveRun(W.markError(run, message, Date.now()));
+        notify("Workflow stopped", W.runLabel(run).title + " — " + message);
+      }
+    } catch (e2) {
+      /* the watchdog still counts it, as before */
+    }
+  }
+}
+async function driveRunInner(runId, opts) {
   if (drivingRuns.has(runId)) return;
   drivingRuns.add(runId);
   try {
@@ -2647,6 +2720,31 @@ async function doResumeUsageRuns() {
   if (woke) await reschedule();
 }
 
+// Where the step that went quiet was running: the tab this run opened for the
+// step's chat, and what has become of it. Ids, an address and flags only.
+async function stallTab(run) {
+  try {
+    const step = W.planRun(W.runSource(run, null))[run.stepIndex];
+    const id = step ? (await readOpenedTabs(run.id))[step.chatId] : null;
+    if (typeof id !== "number") return { chat: step ? step.chatId : null, tabState: "none recorded" };
+    let t = null;
+    try {
+      t = await chrome.tabs.get(id);
+    } catch (e) {
+      return { chat: step.chatId, tabId: id, tabState: "gone" };
+    }
+    return {
+      chat: step.chatId,
+      tabId: id,
+      tabUrl: (t && (t.url || t.pendingUrl)) || "",
+      windowId: t ? t.windowId : null,
+      tabState: W.tabState(t),
+    };
+  } catch (e) {
+    return { tabState: "unknown" };
+  }
+}
+
 async function startRuns(kind /* "time" | "reset" | "hold" | "pickup" */) {
   const runs = await readRuns();
   const now = Date.now();
@@ -2669,6 +2767,11 @@ async function startRuns(kind /* "time" | "reset" | "hold" | "pickup" */) {
       if (!fresh || fresh.status !== "running" || fresh.phase !== r.phase) continue;
       const counted = W.noteStall(fresh, Date.now());
       await saveRun(counted.run);
+      diag("run.stall", Object.assign(
+        { run: fresh.id, stepIndex: fresh.stepIndex, phase: fresh.phase, count: counted.count, stop: counted.stop },
+        W.stallFacts(fresh, beats[fresh.id], now),
+        await stallTab(fresh)
+      ));
       if (counted.stop) {
         stopped.add(r.id);
         notify("Workflow stopped", W.runLabel(fresh).title + " — " + counted.message);
@@ -4236,6 +4339,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// A worker's start, in the log: every take-back of a step follows one, and
+// without it an export cannot tell a worker that died from one that hung.
+diag("worker.start", {});
 ensureKeepalive();
 seedWorkflows();
 // A key can be loaded while this worker is asleep — the listener above only
