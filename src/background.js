@@ -1380,7 +1380,7 @@ async function runTab(run, url, canReuse) {
   if (!run.newWindow) {
     if (windowId == null) windowId = await hostWindow();
     if (windowId == null) return { tab: null, windowId: null };
-    if (canReuse) {
+    if (canReuse && W.reusableStepAddress(url)) {
       for (const t of await tabsInWindow(windowId)) {
         if (t && t.url && J.sameConversationUrl(t.url, url)) {
           await groupRunTab(run, t);
@@ -1450,10 +1450,17 @@ async function runTab(run, url, canReuse) {
   // now leaves a window that is already wide enough completely alone, and the
   // request it does make when one isn't goes through keepingFocus.
   await keepingFocus(() => ensureWindowSize(windowId));
-  for (const t of await tabsInWindow(windowId)) {
-    if (t && t.url && J.sameConversationUrl(t.url, url)) {
-      await groupRunTab(run, t);
-      return { tab: t, windowId, created: false };
+  // By its address only where that names a conversation, and only for a chat
+  // that has one (canReuse): a project's page or a fresh composer already
+  // open in the window is another chat's, about to send its own message
+  // (W.reusableStepAddress). This loop used to take any tab at the address,
+  // whatever the caller said.
+  if (canReuse && W.reusableStepAddress(url)) {
+    for (const t of await tabsInWindow(windowId)) {
+      if (t && t.url && J.sameConversationUrl(t.url, url)) {
+        await groupRunTab(run, t);
+        return { tab: t, windowId, created: false };
+      }
     }
   }
   try {
@@ -1660,14 +1667,31 @@ function chatProjectPage(chat) {
 // The tabs a run opened for chats that had no conversation yet — see
 // W.orphanTabAction. A key per run, so writing it can never race the run's own
 // record (the page writes that while the worker is opening the next tab).
+// Stamped with the browser session: a tab id from before Chrome restarted is
+// some other tab's now (W.openedTabsIn).
+const TAB_SESSION_KEY = "cum_tab_session";
+let tabSession = null;
+async function tabSessionStamp() {
+  if (tabSession) return tabSession;
+  try {
+    const had = (await chrome.storage.session.get(TAB_SESSION_KEY))[TAB_SESSION_KEY];
+    if (had) return (tabSession = had);
+    const made = crypto.randomUUID();
+    await chrome.storage.session.set({ [TAB_SESSION_KEY]: made });
+    // Two starts at once: whoever's write stands is the session's stamp.
+    tabSession = (await chrome.storage.session.get(TAB_SESSION_KEY))[TAB_SESSION_KEY] || made;
+    return tabSession;
+  } catch (e) {
+    return null; // no session storage: the records are believed, as before
+  }
+}
 async function readOpenedTabs(runId) {
   const k = W.tabsKey(runId);
-  return (await get(k))[k] || {};
+  return W.openedTabsIn((await get(k))[k] || {}, await tabSessionStamp());
 }
 async function noteOpenedTab(runId, chatId, tabId) {
   const k = W.tabsKey(runId);
-  const had = await readOpenedTabs(runId);
-  await set({ [k]: Object.assign({}, had, { [chatId]: tabId }) });
+  await set({ [k]: W.withOpenedTab((await get(k))[k] || {}, await tabSessionStamp(), chatId, tabId) });
 }
 // Opening a chat afresh for a step that was opened before and never got as far
 // as posting: the earlier tab is still sitting on the project page (or /new),

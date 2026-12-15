@@ -1359,6 +1359,13 @@
     // this chat's work and record it as the run's — so the step stops, loudly.
     if (msg.expectUrl && W.expectedConversationGone(msg.expectUrl, location.href))
       return goneResult(notes, msg.chatName);
+    // ...and one that finds ANOTHER conversation there: the tab was taken
+    // elsewhere after the worker chose it. Pinning to what the tab shows
+    // would send this chat's prompt into that conversation.
+    if (msg.expectUrl && W.stepTabMismatch(msg.expectUrl, location.href)) {
+      stepPinHref = String(msg.expectUrl);
+      return movedResult(!!msg.awaitOnly, notes);
+    }
     // The conversation this tab was given the step in (the worker opened or
     // found it at the chat's recorded address), or none yet for a fresh chat.
     pinStep(location.href);
@@ -1911,6 +1918,21 @@
       return true;
     }
     if (msg.type === "cum-wf-step") {
+      // One page, one step. A step for another run or another chat arriving
+      // while one is in hand is refused before it touches anything: it would
+      // have taken over this step's pin and typed its prompt into this
+      // conversation (W.stepTabBusy). The worker picks it back up in a tab of
+      // its own (reattachMoved).
+      if (W.stepTabBusy(activeStep, msg)) {
+        diag("step.busy", { at: location.href, run: msg.runId, chat: msg.chatId || null, stepIndex: msg.stepIndex });
+        sendResponse({
+          ok: false,
+          moved: true,
+          error: "this chat's tab was already running another chat's step — the step was picked back up in a tab of its own",
+          note: "the tab the step was sent to had another step in hand",
+        });
+        return true;
+      }
       runStep(msg)
         .then(async (res) => {
           // A failure is written on the run here as well as answered: the

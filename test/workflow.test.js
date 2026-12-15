@@ -4357,3 +4357,56 @@ test("driveFailure: an exception as a run's error says it, on one line and cut s
   assert.equal(W.driveFailure(null), "Error");
   assert.equal(W.driveFailure(new Error("y".repeat(500))).length, 200);
 });
+
+// ---- one tab, one chat's step (several runs going at once) -----------------
+test("reusableStepAddress: a tab is found by its address only where that names a conversation", () => {
+  const A = "3f2b8c1e-0000-4000-8000-000000000001";
+  assert.equal(W.reusableStepAddress("https://claude.ai/chat/" + A), true);
+  assert.equal(W.reusableStepAddress("https://claude.ai/cowork/cse_x1"), true);
+  // Every chat about to start in a project shares the project's page.
+  assert.equal(W.reusableStepAddress("https://claude.ai/project/" + A), false);
+  assert.equal(W.reusableStepAddress("https://claude.ai/cowork/project/" + A), false);
+  assert.equal(W.reusableStepAddress("https://claude.ai/new"), false);
+  assert.equal(W.reusableStepAddress(""), false);
+  assert.equal(W.reusableStepAddress(null), false);
+});
+
+test("stepTabMismatch: a step for one conversation never starts in a tab showing another", () => {
+  const A = "3f2b8c1e-0000-4000-8000-000000000001";
+  const B = "3f2b8c1e-0000-4000-8000-000000000002";
+  const a = "https://claude.ai/chat/" + A;
+  assert.equal(W.stepTabMismatch(a, a), false);
+  assert.equal(W.stepTabMismatch(a, "https://claude.ai/chat/" + B), true);
+  assert.equal(W.stepTabMismatch(a, "https://claude.ai/cowork/cse_x1"), true);
+  // No conversation showing: gone, or still loading (not this test's call).
+  assert.equal(W.stepTabMismatch(a, "https://claude.ai/new"), false);
+  // A chat with no conversation yet expects none.
+  assert.equal(W.stepTabMismatch("https://claude.ai/project/" + A, "https://claude.ai/chat/" + B), false);
+  assert.equal(W.stepTabMismatch(null, "https://claude.ai/chat/" + B), false);
+});
+
+test("stepTabBusy: a page with a step in hand takes none for another run or chat", () => {
+  const active = { runId: "r1", chatId: "a" };
+  assert.equal(W.stepTabBusy(null, { runId: "r2", chatId: "a" }), false);
+  assert.equal(W.stepTabBusy(active, { runId: "r2", chatId: "a" }), true);
+  assert.equal(W.stepTabBusy(active, { runId: "r1", chatId: "b" }), true);
+  // The worker taking the same step back up.
+  assert.equal(W.stepTabBusy(active, { runId: "r1", chatId: "a" }), false);
+  assert.equal(W.stepTabBusy({ runId: "r1", chatId: null }, { runId: "r1" }), false);
+});
+
+test("openedTabsIn: a tab id written down before Chrome restarted answers nothing", () => {
+  const made = W.withOpenedTab({}, "s1", "a", 41);
+  assert.deepEqual(W.openedTabsIn(made, "s1"), made);
+  assert.equal(W.openedTabsIn(made, "s1").a, 41);
+  assert.deepEqual(W.openedTabsIn(made, "s2"), {});
+  // A later session starts the record over rather than adding to the old one.
+  const next = W.withOpenedTab(made, "s2", "b", 7);
+  assert.equal(next.a, undefined);
+  assert.equal(next.b, 7);
+  assert.equal(W.openedTabsIn(next, "s2").b, 7);
+  // Written before the stamp existed, or with no session storage: believed.
+  assert.equal(W.openedTabsIn({ a: 41 }, "s1").a, 41);
+  assert.equal(W.openedTabsIn(made, null).a, 41);
+  assert.deepEqual(W.openedTabsIn(null, "s1"), {});
+});
