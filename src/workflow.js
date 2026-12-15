@@ -3173,13 +3173,15 @@
   // window (the case's own, with its eCourt page or an earlier run's chats),
   // that window was left behind holding nothing but Options, one a run (the
   // owner, 2026-12-15: "a bunch of left over Claude Usage Meter options pages
-  // open"). Once the run has started, the page goes: "close". "keep" where
-  // the window is the run's own (the page is its control panel there), or
-  // where the window holds anything else (it is not ours to close).
+  // open"; and of the page kept in a run's own window, "yes, gone too"). Once
+  // the run has started the page goes: "close" now, or "later" where it is
+  // the only tab of the run's own window, which would go with it (it is
+  // closed when the run's first chat opens beside it). "keep" only where
+  // there is no tab to speak of.
   function setupPageAction(runWindowId, tabWindowId, onlyOptions) {
     if (typeof tabWindowId !== "number") return "keep";
-    if (typeof runWindowId === "number" && runWindowId === tabWindowId) return "keep";
-    return onlyOptions ? "close" : "keep";
+    if (onlyOptions && typeof runWindowId === "number" && runWindowId === tabWindowId) return "later";
+    return "close";
   }
 
   // ---- one fresh send per page at a time ------------------------------------

@@ -2199,7 +2199,7 @@ the run's key so **every run of one case wears the same color** (a keyless run
 seeds on its own id), and a keyless run titles by its matter name. The
 grouping is stateless — the run's next tab joins wherever its other chats
 already sit, so a browser restart or a group you closed by hand just starts a
-fresh one — a tab you grouped yourself is respected, the pinned Options tab is
+fresh one — a tab you grouped yourself is respected, a pinned tab is
 never grouped, and any grouping failure is swallowed: it's furniture, and a
 run never fails over furniture.
 
@@ -2289,12 +2289,10 @@ restarted mid-wait costs a slow step rather than a stuck one. The step heartbeat
 runs on the same clock, since a lapsed beat invites the worker to take over a
 step that is still going.
 
-The window also gets **Options, pinned at its left edge**, opened on the
-Workflows section — the run's controls in the window where you watch it happen,
-rather than a tab away in whatever window you were in when you started it. Steps,
-Pause, Edit run and Fix & continue are all there. It opens unfocused like
-everything else, so the chat stays in front; close it and it stays closed, since
-a window a run reopens later only puts its **chats** back.
+No Options page is put into the window. The run's controls are in its chats' own
+panel, and the Options page a run was set up on (from PDF+ or Next run) closes
+once the run has started: at once where the run's chats are in another window,
+else when its first chat opens beside it.
 
 **A step stays with its own conversation, wherever its tab goes.** A run's tab
 is an ordinary claude.ai tab, and you can take it somewhere else while Claude is

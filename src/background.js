@@ -1252,25 +1252,60 @@ async function tabsInWindow(windowId) {
   });
 }
 
-// The Options page, pinned at the left edge of a run's own window. A run's
-// window is where you watch it happen, and the controls for it — Steps, Pause,
-// Fix & continue — were a window away in a tab you had to go and find. Pinned
-// so it reads as this window's control panel rather than another chat, opened
-// on the Workflows section, and never made active: the chat stays in front.
-async function ensureOptionsTab(windowId) {
-  if (windowId == null) return;
-  const url = chrome.runtime.getURL("src/options.html") + "#workflows";
-  try {
-    const here = await tabsInWindow(windowId);
-    // Any Options tab counts, whatever section it's on — the operator may well
-    // have clicked away to Usage, and a second copy would be clutter.
+// No Options page goes into a run's window (the owner, 2026-12-15: "a bunch of
+// left over Claude Usage Meter options pages open", and of the one pinned in
+// each run's own window, "yes, gone too"). A run's controls are in its chats'
+// own panel; Options is opened when you ask for it.
+
+// The Options page a run was set up on (PDF+'s Claude button, Next run),
+// where its window became the run's own: it cannot be closed when the run
+// starts, because it is the window's only tab and the window would go with
+// it. Written down, and closed once one of the run's chats is open beside it
+// (stepTab). In session storage: a tab id means nothing after a restart.
+const SETUP_PAGES_KEY = "cum_setup_pages";
+let setupPagesChain = Promise.resolve();
+function withSetupPages(fn) {
+  const job = setupPagesChain.then(async () => {
+    try {
+      const had = (await chrome.storage.session.get(SETUP_PAGES_KEY))[SETUP_PAGES_KEY] || {};
+      const next = await fn(had);
+      if (next && next !== had) await chrome.storage.session.set({ [SETUP_PAGES_KEY]: next });
+    } catch (e) {
+      /* the page stays open: clutter, never a failed run */
+    }
+  });
+  setupPagesChain = job.catch(() => {});
+  return job;
+}
+function optionsTabsOnly(tabs) {
+  const base = chrome.runtime.getURL("src/options.html");
+  return tabs.length > 0 && tabs.every((t) => t && (t.url || t.pendingUrl || "").indexOf(base) === 0);
+}
+async function closeSetupPage(runId) {
+  await withSetupPages(async (had) => {
+    const id = had[runId];
+    if (typeof id !== "number") return null;
+    let t = null;
+    try {
+      t = await chrome.tabs.get(id);
+    } catch (e) {
+      t = null;
+    }
     const base = chrome.runtime.getURL("src/options.html");
-    if (here.some((t) => t && t.url && t.url.indexOf(base) === 0)) return;
-    await chrome.tabs.create({ url, windowId, active: false, pinned: true, index: 0 });
-  } catch (e) {
-    /* a window that vanished mid-open, or a tab Chrome declined — not worth
-       failing the run over */
-  }
+    const next = Object.assign({}, had);
+    if (t && (t.url || "").indexOf(base) === 0) {
+      // Still the window's only kind of tab: not yet.
+      if (optionsTabsOnly(await tabsInWindow(t.windowId))) return null;
+      try {
+        await chrome.tabs.remove(id);
+        diag("setup.page", { run: runId, action: "closed beside the run's chat", tabId: id, windowId: t.windowId });
+      } catch (e) {
+        /* closed under us */
+      }
+    }
+    delete next[runId];
+    return next;
+  });
 }
 
 // A run's chats sit together in a TAB GROUP, named and colored for the case
@@ -1279,7 +1314,7 @@ async function ensureOptionsTab(windowId) {
 // group is found by looking at where the run's other chats already sit, so a
 // browser restart or a hand-closed group never leaves a stale id behind — the
 // next tab simply starts a fresh group. A tab the operator grouped by hand is
-// respected, a pinned tab (the Options control panel) is never grouped, and
+// respected, a pinned tab is never grouped, and
 // any failure is swallowed whole: grouping is a nicety, and a run must never
 // fail over furniture.
 async function groupRunTab(run, tab) {
@@ -1433,7 +1468,6 @@ async function runTab(run, url, canReuse) {
           await sleep(300);
           await keepingFocus(() => ensureWindowSize(win.id));
         }
-        await ensureOptionsTab(win.id);
       }
       const tab = win && win.tabs && win.tabs[0];
       if (win && win.id != null) await noteCaseWindow(win.id, caseKey);
@@ -1770,6 +1804,7 @@ async function stepTab(run, savedUrl, chat, chatId) {
         const fits = await caseWindowTest(W.runCaseKey(run), run.caseWindowUrl);
         if (fits && !(await fits(home))) home = typeof run.windowId === "number" ? run.windowId : null;
       }
+      await closeSetupPage(run.id);
       diag("step.tab", { run: run.id, chat: chatId, url: savedUrl, how: J.sameConversationUrl(known.url, savedUrl) ? "the tab this run opened for it" : "the tab this run opened for it, now at the chat's new conversation", tabId: known.id, tabUrl: known.url, windowId: home });
       return { tab: known, windowId: home };
     }
@@ -1790,6 +1825,8 @@ async function stepTab(run, savedUrl, chat, chatId) {
   // Every tab a chat's step runs in is remembered — a fresh one so a retry
   // can close it, any one so a later step can find it after it has moved.
   if (ours) await noteOpenedTab(run.id, chatId, tab.id);
+  // The Options page the run was set up on, now that a chat is open beside it.
+  if (ours) await closeSetupPage(run.id);
   if (created) {
     await waitTabComplete(tab.id, 30000);
     await sleep(2500); // the SPA needs a moment to render the composer
@@ -3114,14 +3151,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!tab || typeof tab.id !== "number") return;
       const run = await readRun(msg.runId);
       if (!run) return;
-      const base = chrome.runtime.getURL("src/options.html");
       const inIt = await tabsInWindow(tab.windowId);
-      const onlyOptions = inIt.length > 0 && inIt.every((t) => t && (t.url || t.pendingUrl || "").indexOf(base) === 0);
+      const onlyOptions = optionsTabsOnly(inIt);
       const what = W.setupPageAction(run.windowId, tab.windowId, onlyOptions);
       diag("setup.page", { run: run.id, action: what, tabId: tab.id, windowId: tab.windowId, runWindowId: typeof run.windowId === "number" ? run.windowId : null });
+      if (what === "later") {
+        await withSetupPages((had) => Object.assign({}, had, { [run.id]: tab.id }));
+        // The run's first chat may have opened while this was written down.
+        await closeSetupPage(run.id);
+        return;
+      }
       if (what !== "close") return;
       try {
-        await chrome.tabs.remove(inIt.map((t) => t.id));
+        // The window with it where it holds nothing else; else this tab alone.
+        await chrome.tabs.remove(onlyOptions ? inIt.map((t) => t.id) : tab.id);
       } catch (e) {
         /* closed already */
       }
@@ -3975,7 +4018,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           await saveRun(W.withWindow(await readRun(msg.runId), win.id));
           await sleep(300);
           await ensureWindowSize(win.id);
-          await ensureOptionsTab(win.id);
           await groupRunChats(run, win.id);
         }
         return { ok: true, opened: urls.length, missing };
