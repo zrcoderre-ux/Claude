@@ -3106,6 +3106,66 @@
     return stepConversation(href) !== pin;
   }
 
+  // ---- one tab, one chat's step ---------------------------------------------
+  //
+  // Several runs going at once, each for its own case (the owner, 2026-12-15:
+  // "When running multiple claude runs in spearate cases it can paste the
+  // wrong prompt in the wrong chat"). Three ways a step could reach a tab
+  // that was not its own chat's, each closed by one of the tests below.
+
+  // May a step be given a tab found by its ADDRESS? Only where the address
+  // names a conversation. A project's page or a fresh composer is the same
+  // address for every chat about to start there, so a tab found by it may be
+  // another chat's, opened a moment ago and still waiting for its own send:
+  // two prompts then went into one conversation. A chat with no conversation
+  // yet is known by the tab the run opened for it (knownTabFor), else it gets
+  // a tab of its own.
+  function reusableStepAddress(href) {
+    return !!stepConversation(href);
+  }
+
+  // The step was sent to a tab for the conversation at `expectHref`, and the
+  // tab shows ANOTHER conversation (it was taken there between the worker
+  // finding it and the page taking the step up). The step must not pin itself
+  // to what the tab shows. A tab showing no conversation is
+  // expectedConversationGone's business, or a page still loading.
+  function stepTabMismatch(expectHref, href) {
+    const want = stepConversation(expectHref);
+    if (!want) return false;
+    const at = stepConversation(href);
+    return !!at && at !== want;
+  }
+
+  // The tab already has a step in hand (`active`: { runId, chatId }) and is
+  // asked to take one for another run or another chat. One page drives one
+  // step: its pin, its halt flag and its reply wait are the page's, not the
+  // step's. The same run and chat again is the worker taking its own step
+  // back up, which was always allowed.
+  function stepTabBusy(active, msg) {
+    if (!active || !active.runId || !msg) return false;
+    if (active.runId !== msg.runId) return true;
+    return str(active.chatId || "") !== str(msg.chatId || "");
+  }
+
+  // The tabs a run opened for its chats (tabsKey), stamped with the browser
+  // session they were opened in. A tab's id means nothing after Chrome
+  // restarts, and the next session hands the same numbers out again: a run
+  // taken back up after a restart could find another case's chat under the
+  // id it had written down, and adopt it where its own record held no
+  // conversation yet. A record from another session answers nothing. One
+  // with no stamp (written before this) is believed, as it always was.
+  const TABS_SESSION = "__session";
+  function openedTabsIn(map, session) {
+    const m = map && typeof map === "object" ? map : {};
+    if (m[TABS_SESSION] && session && m[TABS_SESSION] !== session) return {};
+    return m;
+  }
+  function withOpenedTab(map, session, chatId, tabId) {
+    const next = Object.assign({}, openedTabsIn(map, session), { [chatId]: tabId });
+    if (session) next[TABS_SESSION] = session;
+    return next;
+  }
+
   // A chat whose conversation the run already has (it recorded the address)
   // must find that conversation when its next step comes. Deleted from
   // claude.ai's sidebar — one run's A gone, its B kept (the owner,
@@ -4463,6 +4523,11 @@
     stepConversation,
     leftConversation,
     expectedConversationGone,
+    reusableStepAddress,
+    stepTabMismatch,
+    stepTabBusy,
+    openedTabsIn,
+    withOpenedTab,
     conversationGone,
     goneConversationError,
     settledOnConversation,

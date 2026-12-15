@@ -71,6 +71,15 @@ than inline in the wiring.
   `adoptHere`), and the worker takes the run's own tab at a conversation no run
   has recorded (`W.knownTabFor`, `knownChatTab`). Reopening the project page
   "at its conversation" waited an hour for a reply that could not come.
+- **A step is given a tab by its address only where the address names a
+  conversation** (`W.reusableStepAddress`, `runTab`). A project's page or
+  `/new` is the same address for every chat about to start there, so a tab
+  found by it may be another chat's, still waiting for its own send. The page
+  holds the other side: it takes no step for another run or chat while one is
+  in hand (`W.stepTabBusy`), and none for a conversation it is not showing
+  (`W.stepTabMismatch`). A tab id a run wrote down is believed only in the
+  browser session it was written in (`W.openedTabsIn`). The owner, 2026-12-15:
+  several cases' runs going at once put a prompt in the wrong chat.
 - **Storage read-modify-writes in the worker run one at a time.** The
   diagnostics flush and the case-window record (`noteCaseWindow`) are
   serialized; two overlapping ones lost entries (the Dec 9 export).
