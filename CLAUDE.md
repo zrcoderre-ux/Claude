@@ -77,9 +77,19 @@ than inline in the wiring.
   found by it may be another chat's, still waiting for its own send. The page
   holds the other side: it takes no step for another run or chat while one is
   in hand (`W.stepTabBusy`), and none for a conversation it is not showing
-  (`W.stepTabMismatch`). A tab id a run wrote down is believed only in the
-  browser session it was written in (`W.openedTabsIn`). The owner, 2026-12-15:
+  (`W.stepTabMismatch`). The owner, 2026-12-15:
   several cases' runs going at once put a prompt in the wrong chat.
+- **Reloading the extension empties `chrome.storage.session`, and every tab
+  and window keeps its id.** What must outlive a reload but not a browser
+  restart (the tabs a run opened, `W.tabsKey`; a case's windows,
+  `CASE_WINDOWS_KEY`) is kept in local storage and dropped in `onStartup`
+  (`forgetBrowserSession`). Kept in session storage, a reload 70 s after a
+  run's first send lost the run its tab and its window, and the take-back
+  opened the chat a second time (the owner's second Dec 15 export). A reload
+  also cuts off the page mid-send: it finishes sending and cannot say so, so
+  a first step taken back looks at the tab the run opened for it, and where
+  that shows a conversation no run has recorded the message went: it is
+  recorded as sent and waited on, never sent again (`freshSendWent`).
 - **Every chat about to start in a project is typed on the SAME page, and
   claude.ai keeps an unsent composer's text as that page's draft.** Two runs
   starting there at once (the owner's Dec 15 export: two cases' first sends

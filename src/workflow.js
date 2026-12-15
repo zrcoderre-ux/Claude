@@ -3147,25 +3147,6 @@
     return str(active.chatId || "") !== str(msg.chatId || "");
   }
 
-  // The tabs a run opened for its chats (tabsKey), stamped with the browser
-  // session they were opened in. A tab's id means nothing after Chrome
-  // restarts, and the next session hands the same numbers out again: a run
-  // taken back up after a restart could find another case's chat under the
-  // id it had written down, and adopt it where its own record held no
-  // conversation yet. A record from another session answers nothing. One
-  // with no stamp (written before this) is believed, as it always was.
-  const TABS_SESSION = "__session";
-  function openedTabsIn(map, session) {
-    const m = map && typeof map === "object" ? map : {};
-    if (m[TABS_SESSION] && session && m[TABS_SESSION] !== session) return {};
-    return m;
-  }
-  function withOpenedTab(map, session, chatId, tabId) {
-    const next = Object.assign({}, openedTabsIn(map, session), { [chatId]: tabId });
-    if (session) next[TABS_SESSION] = session;
-    return next;
-  }
-
   // ---- the Options page a run was set up on -----------------------------------
   //
   // PDF+'s Claude button and a chat's Next run each open Options in a window
@@ -3223,11 +3204,10 @@
   function composerTurn(lock, holder, runId, now) {
     if (!lock || !lock.run || lock.run === runId) return "free";
     const age = now - (lock.at || 0);
-    if (age > COMPOSER_TURN_MAX_MS) return "overdue";
     if (age < COMPOSER_TURN_YOUNG_MS && age >= 0) return "";
     if (!holder || holder.status !== "running") return "free";
     if (holder.phase !== "sending" || holder.stepIndex !== lock.stepIndex) return "free";
-    return "";
+    return age > COMPOSER_TURN_MAX_MS ? "overdue" : "";
   }
 
   // A chat whose conversation the run already has (it recorded the address)
@@ -4594,8 +4574,6 @@
     reusableStepAddress,
     stepTabMismatch,
     stepTabBusy,
-    openedTabsIn,
-    withOpenedTab,
     conversationGone,
     goneConversationError,
     settledOnConversation,
