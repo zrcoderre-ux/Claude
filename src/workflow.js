@@ -3166,6 +3166,22 @@
     return next;
   }
 
+  // ---- the Options page a run was set up on -----------------------------------
+  //
+  // PDF+'s Claude button and a chat's Next run each open Options in a window
+  // of its own to set the run up. Where the run's chats then go to another
+  // window (the case's own, with its eCourt page or an earlier run's chats),
+  // that window was left behind holding nothing but Options, one a run (the
+  // owner, 2026-12-15: "a bunch of left over Claude Usage Meter options pages
+  // open"). Once the run has started, the page goes: "close". "keep" where
+  // the window is the run's own (the page is its control panel there), or
+  // where the window holds anything else (it is not ours to close).
+  function setupPageAction(runWindowId, tabWindowId, onlyOptions) {
+    if (typeof tabWindowId !== "number") return "keep";
+    if (typeof runWindowId === "number" && runWindowId === tabWindowId) return "keep";
+    return onlyOptions ? "close" : "keep";
+  }
+
   // ---- one fresh send per page at a time ------------------------------------
   //
   // Every chat about to start in a project is typed on the project's page,
@@ -4569,6 +4585,7 @@
     stepConversation,
     leftConversation,
     expectedConversationGone,
+    setupPageAction,
     composerKey,
     composerTurn,
     COMPOSER_TURN_MAX_MS,

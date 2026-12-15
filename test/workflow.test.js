@@ -4443,3 +4443,15 @@ test("composerTurn: the next fresh send waits until the one before it has left t
   // A ceiling: a holder that never finishes is not waited on for ever.
   assert.equal(W.composerTurn(lock, sending, "r2", NOW + W.COMPOSER_TURN_MAX_MS + 1), "overdue");
 });
+
+test("setupPageAction: the Options page a run was set up on goes once the run is elsewhere", () => {
+  // The run's chats went to the case's own window: the setup window is left over.
+  assert.equal(W.setupPageAction(7, 9, true), "close");
+  // The run will open a window of its own at its first step.
+  assert.equal(W.setupPageAction(null, 9, true), "close");
+  // The setup window became the run's window: the page is its control panel.
+  assert.equal(W.setupPageAction(9, 9, true), "keep");
+  // Something else is open beside it: not ours to close.
+  assert.equal(W.setupPageAction(7, 9, false), "keep");
+  assert.equal(W.setupPageAction(7, null, true), "keep");
+});

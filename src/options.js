@@ -664,6 +664,7 @@
   // go. Close it without starting and the run simply waits at the top of the
   // list. The template goes back to its resting state either way, so the
   // Workflows section stays a list of templates rather than of matters.
+  let setupRunId = null; // the run this page was opened (from PDF+ or Next run) to set up
   function createRun(btn, id) {
     if (wfForm.editingId() === id) {
       if (
@@ -698,7 +699,12 @@
         // A case PDF+ asked for (PB) brings its papers in through that editor.
         renderRuns().then(() => {
           openRunEditor(res.runId);
-          if (PB && PB.hasPending()) PB.afterCreate(wfForm);
+          if (PB && PB.hasPending()) {
+            // This page was opened to set this run up: once it has started,
+            // the worker closes the page where the run's chats are elsewhere.
+            setupRunId = res.runId;
+            PB.afterCreate(wfForm);
+          }
         });
       }
     );
@@ -1518,6 +1524,12 @@
           if (want && want.type !== "draft" && !res.started)
             alert("Saved, but it did not start: " + (res.why || "unknown reason"));
           renderRuns();
+          // Set up here and now started: this page has done its job. Last, so
+          // nothing above is cut short if the worker closes the page.
+          if (res.started && run.id === setupRunId) {
+            setupRunId = null;
+            chrome.runtime.sendMessage({ type: "cum-pdfplus-setup-done", runId: run.id }, () => void chrome.runtime.lastError);
+          }
         });
       send(false);
     }, { groupKeyId: groupKeyId || "" });

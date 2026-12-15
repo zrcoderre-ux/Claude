@@ -3105,6 +3105,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     })();
     return false;
   }
+  // The Options page a run was set up on, once that run has started
+  // (options.js): closed where the run's chats are in another window and its
+  // own window holds nothing else (W.setupPageAction).
+  if (msg && msg.type === "cum-pdfplus-setup-done" && msg.runId) {
+    (async () => {
+      const tab = sender && sender.tab;
+      if (!tab || typeof tab.id !== "number") return;
+      const run = await readRun(msg.runId);
+      if (!run) return;
+      const base = chrome.runtime.getURL("src/options.html");
+      const inIt = await tabsInWindow(tab.windowId);
+      const onlyOptions = inIt.length > 0 && inIt.every((t) => t && (t.url || t.pendingUrl || "").indexOf(base) === 0);
+      const what = W.setupPageAction(run.windowId, tab.windowId, onlyOptions);
+      diag("setup.page", { run: run.id, action: what, tabId: tab.id, windowId: tab.windowId, runWindowId: typeof run.windowId === "number" ? run.windowId : null });
+      if (what !== "close") return;
+      try {
+        await chrome.tabs.remove(inIt.map((t) => t.id));
+      } catch (e) {
+        /* closed already */
+      }
+    })();
+    return false;
+  }
   if (msg && msg.type === "cum-open-options") {
     try {
       chrome.runtime.openOptionsPage();
