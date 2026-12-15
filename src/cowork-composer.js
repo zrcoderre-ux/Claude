@@ -1051,6 +1051,39 @@
     const say = (phase, outcome) => trail.push(phase + ": " + outcome);
     const story = () => "send — " + trail.join("; ");
     const fail = (error) => ({ ok: false, error: error + " [" + story() + "]", notes: notes });
+    // The editor's text, emptying it, and typing this message's prompt into
+    // it so that it holds the prompt and nothing else (K.promptHeld).
+    const edText = () => ((C.findEditor() || editor || {}).textContent) || "";
+    const clearEditor = () => {
+      const ed = C.findEditor() || editor;
+      if (!ed) return;
+      try {
+        ed.focus();
+        document.execCommand("selectAll", false, null);
+        document.execCommand("delete", false, null);
+      } catch (e) {
+        /* the read-back after typing says what the editor holds */
+      }
+    };
+    const typePrompt = async () => {
+      let held = { ok: false, why: "missing", extra: 0 };
+      for (let i = 0; i < 2; i++) {
+        editor = C.findEditor() || editor;
+        C.insertPrompt(editor, j.text);
+        await sleep(400);
+        held = K.promptHeld(edText(), j.text);
+        if (held.ok || held.why !== "extra") return held;
+        // More than the prompt: text from somewhere else is in with it.
+        clearEditor();
+        await sleep(300);
+      }
+      return held;
+    };
+    const promptFailure = (held) =>
+      held.why === "extra"
+        ? "the editor holds " + held.extra + " more characters than this step's prompt — text from somewhere else " +
+          "(another chat's draft on the same page) — not sent: a prompt that carries another chat's text is worse than one that waits"
+        : "typed the prompt but the editor never took it";
     const halted = () => {
       try {
         return typeof j.stop === "function" ? j.stop() : null;
@@ -1223,11 +1256,18 @@
       } else if (phase === "prompt") {
         // Menus re-render the composer; never type into a stale handle.
         editor = C.findEditor() || editor;
-        C.insertPrompt(editor, j.text);
-        await sleep(400);
-        const holds =
-          (((C.findEditor() || editor).textContent) || "").indexOf(j.text.trim().slice(0, 8)) !== -1;
-        if (!holds) return fail("typed the prompt but the editor never took it");
+        // Text already in the editor is not this step's: a draft claude.ai
+        // kept for the page, which another chat starting on the same page
+        // may have typed (K.promptHeld). It goes before anything is typed.
+        const stray = edText().replace(/\s+/g, "").length;
+        if (stray) {
+          clearEditor();
+          await sleep(300);
+          say("draft", "the editor already held " + stray + " chars that were not this step's — cleared");
+          notes.push("the composer already held " + stray + " characters of other text, cleared before this step's prompt was typed");
+        }
+        const held = await typePrompt();
+        if (!held.ok) return fail(promptFailure(held));
         say("prompt", j.text.length + " chars in the editor");
       } else if (phase === "send") {
         why = halted();
@@ -1244,6 +1284,17 @@
         // briefly (CUMCowork.sendWait): Enter sends without one, and waiting
         // the whole ceiling out first is a message sitting typed and unsent.
         const w = await C.waitToSend(() => findSendControl(scope), 30000);
+        // Still this step's prompt, and only that? The wait above can be
+        // long (uploads), and a draft from another tab can land in it.
+        if ((j.text || "").trim()) {
+          let held = K.promptHeld(edText(), j.text);
+          if (!held.ok) {
+            say("recheck", "the editor no longer held only this step's prompt (" + held.why + ") — typed again");
+            notes.push("the composer's text had changed before the send — this step's prompt was typed again");
+            held = await typePrompt();
+          }
+          if (!held.ok) return fail(promptFailure(held));
+        }
         const btn = w.btn;
         const waitedS = Math.round(w.waitedMs / 1000);
         if (waitedS >= 3)

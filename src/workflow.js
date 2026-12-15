@@ -3166,6 +3166,52 @@
     return next;
   }
 
+  // ---- one fresh send per page at a time ------------------------------------
+  //
+  // Every chat about to start in a project is typed on the project's page,
+  // and claude.ai keeps an unsent composer's text as a draft for the page. Two
+  // runs starting there at once could each find the other's prompt in the
+  // editor (the owner's Dec 15 export: case 14's and case 15's sends left
+  // one project page within a second of each other). So a step that starts a
+  // conversation takes its page's turn before its tab is even opened, and the
+  // next one waits until that message has left.
+  //
+  // `composerKey`: the page a fresh send is typed on, or null where the
+  // address is a conversation (nothing shared there).
+  function composerKey(href) {
+    if (stepConversation(href)) return null;
+    let path = str(href);
+    try {
+      path = new URL(path).pathname;
+    } catch (e) {
+      /* a path already */
+    }
+    const project = path.match(/^\/(?:cowork\/)?project\/([0-9a-f-]{36})\/?$/i);
+    if (project) return "project:" + project[1].toLowerCase();
+    if (/^\/code(?:\/|$)/i.test(path)) return "code";
+    return "new";
+  }
+  // A gate with a ceiling: a holder that never finishes is waited out, not
+  // waited on for ever.
+  const COMPOSER_TURN_MAX_MS = 6 * 60 * 1000;
+  // A turn just taken is its holder's although the run does not say
+  // "sending" yet (it is marked a moment after).
+  const COMPOSER_TURN_YOUNG_MS = 20 * 1000;
+  /**
+   * May `runId` take the page's turn? `lock` is the turn as recorded
+   * ({ run, stepIndex, at }) and `holder` that run's record now. Answers
+   * "free", "overdue" (taken although the holder never finished) or "" (wait).
+   */
+  function composerTurn(lock, holder, runId, now) {
+    if (!lock || !lock.run || lock.run === runId) return "free";
+    const age = now - (lock.at || 0);
+    if (age > COMPOSER_TURN_MAX_MS) return "overdue";
+    if (age < COMPOSER_TURN_YOUNG_MS && age >= 0) return "";
+    if (!holder || holder.status !== "running") return "free";
+    if (holder.phase !== "sending" || holder.stepIndex !== lock.stepIndex) return "free";
+    return "";
+  }
+
   // A chat whose conversation the run already has (it recorded the address)
   // must find that conversation when its next step comes. Deleted from
   // claude.ai's sidebar — one run's A gone, its B kept (the owner,
@@ -4523,6 +4569,9 @@
     stepConversation,
     leftConversation,
     expectedConversationGone,
+    composerKey,
+    composerTurn,
+    COMPOSER_TURN_MAX_MS,
     reusableStepAddress,
     stepTabMismatch,
     stepTabBusy,

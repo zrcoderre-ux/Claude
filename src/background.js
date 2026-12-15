@@ -2311,6 +2311,69 @@ function waveMember(m, state, waveStartedAt) {
 // took it back three minutes later into the same throw, and after four of
 // those it stopped as "went quiet" — a tab blamed for a failure that never
 // reached one. The throw is the error, said on the run the first time.
+// ---- one fresh send per page at a time (W.composerTurn) ----------------------
+//
+// In session storage: a turn means nothing after Chrome restarts. Taken one
+// at a time, like every read-modify-write here.
+const COMPOSER_TURNS_KEY = "cum_wf_composer_turns";
+let composerTurnChain = Promise.resolve();
+function takeComposerTurn(key, runId, stepIndex) {
+  const job = composerTurnChain.then(async () => {
+    let map = {};
+    try {
+      map = (await chrome.storage.session.get(COMPOSER_TURNS_KEY))[COMPOSER_TURNS_KEY] || {};
+    } catch (e) {
+      return { how: "free", holder: null }; // no session storage: no gate, as before
+    }
+    const lock = map[key] || null;
+    const holder = lock && lock.run && lock.run !== runId ? await readRun(lock.run) : null;
+    const how = W.composerTurn(lock, holder, runId, Date.now());
+    if (!how) return { how: "", holder: lock.run };
+    // Its own turn taken again keeps its time: the ceiling is counted from
+    // when the page was first held, not from each look.
+    const mine = lock && lock.run === runId && lock.stepIndex === stepIndex;
+    try {
+      await chrome.storage.session.set({
+        [COMPOSER_TURNS_KEY]: Object.assign({}, map, { [key]: { run: runId, stepIndex: stepIndex, at: mine ? lock.at : Date.now() } }),
+      });
+    } catch (e) {
+      /* the turn is not recorded; the send goes, as it did before the gate */
+    }
+    return { how: how, holder: lock && lock.run !== runId ? lock.run : null };
+  });
+  composerTurnChain = job.catch(() => {});
+  return job;
+}
+// Wait for the page's turn. Answers whether it had to wait at all (the caller
+// then looks at its run again). Never longer than the holder's ceiling plus a
+// little: W.composerTurn hands an overdue turn over, and says so here.
+async function awaitComposerTurn(key, runId, stepIndex) {
+  const t0 = Date.now();
+  let waited = false;
+  for (;;) {
+    let got;
+    try {
+      got = await takeComposerTurn(key, runId, stepIndex);
+    } catch (e) {
+      got = { how: "free", holder: null };
+    }
+    if (got.how) {
+      if (waited || got.how === "overdue")
+        diag("step.turn", { run: runId, stepIndex: stepIndex, page: key, how: got.how, waitedMs: Date.now() - t0, after: got.holder });
+      return waited;
+    }
+    if (!waited) diag("step.turn.wait", { run: runId, stepIndex: stepIndex, page: key, behind: got.holder });
+    waited = true;
+    // Fail open: a gate that cannot be read for this long is not held to.
+    if (Date.now() - t0 > W.COMPOSER_TURN_MAX_MS + 60000) return true;
+    await sleep(2000);
+    // (The run is between steps while it waits, which the watchdog does not
+    // count as a step gone quiet.)
+    const run = await readRun(runId);
+    if (!run || !W.isRunActive(run) || W.runHalted(run)) return true;
+  }
+}
+
 async function driveRun(runId, opts) {
   try {
     await driveRunInner(runId, opts);
@@ -2489,6 +2552,14 @@ async function driveRunInner(runId, opts) {
       // Re-attaching to a step whose message already went out must NOT send it
       // again — it waits for the reply that is already coming.
       const awaitOnly = run.phase === "awaiting-reply";
+      // A step that starts a conversation waits for its page's turn
+      // (W.composerTurn) before its tab is opened. Having waited, the run is
+      // looked at afresh: it may have been paused meanwhile.
+      if (!awaitOnly && !step.parallel) {
+        const savedNow = (run.chats && run.chats[step.chatId]) || {};
+        const key = W.composerKey(savedNow.url || chatTargetUrl(W.getChat(src, step.chatId) || {}));
+        if (key && (await awaitComposerTurn(key, runId, run.stepIndex))) continue;
+      }
       const now = Date.now();
       // The meter as it stands before this step. What it reads when the step
       // lands, less this, is what your usage did while the step ran.

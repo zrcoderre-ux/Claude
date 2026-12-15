@@ -1058,3 +1058,22 @@ test("sendWait: no control found goes to Enter after a short look, not the ceili
   assert.equal(K.sendWait({ found: false, waitedMs: K.NO_SEND_CONTROL_MS - 1, ceilingMs: 30000 }), "wait");
   assert.equal(K.sendWait({ found: false, waitedMs: K.NO_SEND_CONTROL_MS, ceilingMs: 30000 }), "enter");
 });
+
+test("promptHeld: the editor holds this step's prompt and nothing else", () => {
+  const K2 = require("../src/cowork.js");
+  const prompt = "Draft the tentative ruling.\n\nUse the attached papers only.";
+  // Paragraphs, not line breaks: whitespace is not compared.
+  assert.deepEqual(K2.promptHeld("Draft the tentative ruling.Use the attached papers only.", prompt), { ok: true, why: "", extra: 0 });
+  // A little less (Markdown marks taken as formatting) is still the prompt.
+  assert.equal(K2.promptHeld("Draft the tentative ruling.Use the attached papers", prompt).ok, true);
+  // Another chat's draft in with it, before or after.
+  const other = "Review the draft below for another matter entirely. ".repeat(4);
+  assert.equal(K2.promptHeld(other + prompt, prompt).why, "extra");
+  assert.equal(K2.promptHeld(prompt + other, prompt).why, "extra");
+  assert.ok(K2.promptHeld(prompt + other, prompt).extra > 100);
+  // Replaced outright.
+  assert.equal(K2.promptHeld(other, prompt).why, "missing");
+  assert.equal(K2.promptHeld("", prompt).why, "missing");
+  // Nothing to type: nothing to check.
+  assert.equal(K2.promptHeld("anything", "").ok, true);
+});
