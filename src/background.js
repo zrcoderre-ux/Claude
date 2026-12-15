@@ -1508,12 +1508,15 @@ async function runTab(run, url, canReuse) {
 
 // ---- a case's own window (W.windowFitsCase) ---------------------------------
 //
-// Windows a run of a case opened, by window id → the case (W.runCaseKey). In
-// session storage because a window id means nothing after a restart.
+// Windows a run of a case opened, by window id → the case (W.runCaseKey).
+// Dropped when Chrome starts (forgetBrowserSession): a window id means
+// nothing after a restart. In local storage, not session: an extension
+// reload empties session storage while every window keeps its id, and a run
+// was then refused its own window as "not the case's own".
 const CASE_WINDOWS_KEY = "cum_wf_case_windows";
 async function madeCaseWindows() {
   try {
-    return (await chrome.storage.session.get(CASE_WINDOWS_KEY))[CASE_WINDOWS_KEY] || {};
+    return (await chrome.storage.local.get(CASE_WINDOWS_KEY))[CASE_WINDOWS_KEY] || {};
   } catch (e) {
     return {};
   }
@@ -1538,7 +1541,7 @@ async function noteCaseWindowNow(windowId, key) {
       diag("window.refused", { windowId: windowId, why: "already recorded as another case's window" });
       return;
     }
-    await chrome.storage.session.set({ [CASE_WINDOWS_KEY]: Object.assign({}, had, { [windowId]: key }) });
+    await chrome.storage.local.set({ [CASE_WINDOWS_KEY]: Object.assign({}, had, { [windowId]: key }) });
   } catch (e) {
     /* the window is still recognised by what it holds */
   }
@@ -1701,31 +1704,61 @@ function chatProjectPage(chat) {
 // The tabs a run opened for chats that had no conversation yet — see
 // W.orphanTabAction. A key per run, so writing it can never race the run's own
 // record (the page writes that while the worker is opening the next tab).
-// Stamped with the browser session: a tab id from before Chrome restarted is
-// some other tab's now (W.openedTabsIn).
-const TAB_SESSION_KEY = "cum_tab_session";
-let tabSession = null;
-async function tabSessionStamp() {
-  if (tabSession) return tabSession;
-  try {
-    const had = (await chrome.storage.session.get(TAB_SESSION_KEY))[TAB_SESSION_KEY];
-    if (had) return (tabSession = had);
-    const made = crypto.randomUUID();
-    await chrome.storage.session.set({ [TAB_SESSION_KEY]: made });
-    // Two starts at once: whoever's write stands is the session's stamp.
-    tabSession = (await chrome.storage.session.get(TAB_SESSION_KEY))[TAB_SESSION_KEY] || made;
-    return tabSession;
-  } catch (e) {
-    return null; // no session storage: the records are believed, as before
-  }
-}
+// A tab id means nothing after Chrome restarts, and the next session hands the
+// same numbers out again, so these records are dropped when the browser
+// starts (forgetBrowserSession, onStartup). NOT kept in session storage, and
+// not stamped with anything kept there: reloading the extension empties
+// session storage while every tab keeps its id, and a run that lost its tabs
+// that way opened its first chat a second time (the owner's second Dec 15
+// export: an update loaded 70 s after a run's first step was sent).
 async function readOpenedTabs(runId) {
   const k = W.tabsKey(runId);
-  return W.openedTabsIn((await get(k))[k] || {}, await tabSessionStamp());
+  return (await get(k))[k] || {};
 }
 async function noteOpenedTab(runId, chatId, tabId) {
   const k = W.tabsKey(runId);
-  await set({ [k]: W.withOpenedTab((await get(k))[k] || {}, await tabSessionStamp(), chatId, tabId) });
+  const had = await readOpenedTabs(runId);
+  await set({ [k]: Object.assign({}, had, { [chatId]: tabId }) });
+}
+async function forgetOpenedTabs(runId, chatIds) {
+  const k = W.tabsKey(runId);
+  const had = await readOpenedTabs(runId);
+  const next = Object.assign({}, had);
+  for (const id of chatIds || []) delete next[id];
+  await set({ [k]: next });
+}
+// What is only true while this browser session lasts, kept in local storage
+// so that an extension reload does not lose it: dropped when Chrome starts.
+async function forgetBrowserSession() {
+  try {
+    const ids = await readRunIds();
+    await chrome.storage.local.remove(ids.map((id) => W.tabsKey(id)).concat([CASE_WINDOWS_KEY]));
+  } catch (e) {
+    /* a stale tab id is only believed while its tab still shows the chat */
+  }
+}
+// The tab this run opened for a chat that has no conversation recorded, now
+// showing a conversation no run has recorded: the step's message WENT, and
+// the page that sent it could not say so (its script was cut off by an
+// extension reload, or the worker's record was lost). Sending again would
+// start the chat twice. Null where the tab is gone, is still on the page it
+// was opened at, or shows a conversation some run has.
+async function freshSendWent(runId, chatId, targetUrl) {
+  const id = (await readOpenedTabs(runId))[chatId];
+  if (typeof id !== "number") return null;
+  let t = null;
+  try {
+    t = await chrome.tabs.get(id);
+  } catch (e) {
+    return null;
+  }
+  if (!t || !t.url) return null;
+  const same = (a, b) => J.sameConversationUrl(a, b);
+  const recorded = [];
+  for (const r of await readRuns())
+    for (const c of Object.values((r && r.chats) || {})) if (c && c.url) recorded.push(c.url);
+  const how = W.knownTabFor(targetUrl, t.url, (u) => recorded.some((x) => same(u, x)), same);
+  return how === "adopt" ? t : null;
 }
 // Opening a chat afresh for a step that was opened before and never got as far
 // as posting: the earlier tab is still sitting on the project page (or /new),
@@ -1786,10 +1819,23 @@ async function knownChatTab(runId, chatId, savedUrl) {
   return t;
 }
 
-async function stepTab(run, savedUrl, chat, chatId) {
+async function stepTab(run, savedUrl, chat, chatId, opts) {
   const url = savedUrl || chatTargetUrl(chat);
   const ours = !!chatId && !!run && !!run.id;
   const fresh = !savedUrl && ours;
+  // A first message that already went (freshSendWent): recorded as sent, and
+  // the caller waits for its reply instead of sending it again.
+  if (fresh && opts && opts.noteSent) {
+    const went = await freshSendWent(run.id, chatId, url);
+    if (went) {
+      const now = await readRun(run.id);
+      if (now && now.status === "running" && now.phase === "sending") {
+        await saveRun(W.markSent(now, { chatId: chatId, url: went.url, now: Date.now() }));
+        diag("step.adopted", { run: run.id, chat: chatId, url: went.url, wasUrl: "", tabId: went.id, how: "its first message had already gone from the tab this run opened for it" });
+        return { tab: went, windowId: null, sentAlready: true };
+      }
+    }
+  }
   if (fresh) await closeOrphanTab(run.id, chatId, url);
   if (savedUrl && ours) {
     const known = await knownChatTab(run.id, chatId, savedUrl);
@@ -2621,7 +2667,10 @@ async function driveRunInner(runId, opts) {
 
       const chat = W.getChat(src, step.chatId) || {};
       const saved = (run.chats && run.chats[step.chatId]) || {};
-      const { tab, windowId } = await stepTab(run, saved.url, chat, step.chatId);
+      const { tab, windowId, sentAlready } = await stepTab(run, saved.url, chat, step.chatId, { noteSent: !awaitOnly });
+      // Its message had gone already: the run now says so, and the next pass
+      // waits for the reply in that conversation.
+      if (sentAlready) continue;
       if (windowId != null && windowId !== run.windowId)
         run = await saveRun(W.withWindow(run, windowId));
       if (!tab) {
@@ -3849,6 +3898,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         phase: run.phase === "awaiting-reply" ? "awaiting-reply" : "idle",
       };
       let revised = W.reviseRun(run, patch, Date.now());
+      // A chat told to start afresh: the tab it had is not its tab any more.
+      // Its old conversation is no run's from here, and freshSendWent would
+      // otherwise take it for the new chat's first message having gone.
+      if (patch.chats && typeof patch.chats === "object") {
+        const cleared = Object.keys(patch.chats).filter((id) => !(revised.chats && revised.chats[id] && revised.chats[id].url));
+        if (cleared.length) await forgetOpenedTabs(msg.runId, cleared);
+      }
       let note = null;
       // Anything a wave had already collected from the step being restarted on
       // is thrown away. Told to do this step again, "again" has to mean the
@@ -4183,6 +4239,8 @@ chrome.runtime.onInstalled.addListener(() => {
   sweepGhosts();
 });
 chrome.runtime.onStartup.addListener(() => {
+  // First: tab and window ids from the last browser session are dead.
+  forgetBrowserSession();
   ensureKeepalive();
   acBurst();
   seedWorkflows();

@@ -4395,22 +4395,6 @@ test("stepTabBusy: a page with a step in hand takes none for another run or chat
   assert.equal(W.stepTabBusy({ runId: "r1", chatId: null }, { runId: "r1" }), false);
 });
 
-test("openedTabsIn: a tab id written down before Chrome restarted answers nothing", () => {
-  const made = W.withOpenedTab({}, "s1", "a", 41);
-  assert.deepEqual(W.openedTabsIn(made, "s1"), made);
-  assert.equal(W.openedTabsIn(made, "s1").a, 41);
-  assert.deepEqual(W.openedTabsIn(made, "s2"), {});
-  // A later session starts the record over rather than adding to the old one.
-  const next = W.withOpenedTab(made, "s2", "b", 7);
-  assert.equal(next.a, undefined);
-  assert.equal(next.b, 7);
-  assert.equal(W.openedTabsIn(next, "s2").b, 7);
-  // Written before the stamp existed, or with no session storage: believed.
-  assert.equal(W.openedTabsIn({ a: 41 }, "s1").a, 41);
-  assert.equal(W.openedTabsIn(made, null).a, 41);
-  assert.deepEqual(W.openedTabsIn(null, "s1"), {});
-});
-
 // ---- one fresh send per page at a time --------------------------------------
 test("composerKey: the page a fresh send is typed on, and none for a conversation", () => {
   const P = "019f3fcd-9b35-7715-b2cc-b227512b5459";
@@ -4442,6 +4426,8 @@ test("composerTurn: the next fresh send waits until the one before it has left t
   assert.equal(W.composerTurn(lock, Object.assign({}, sending, { phase: "idle" }), "r2", NOW + 5000), "");
   // A ceiling: a holder that never finishes is not waited on for ever.
   assert.equal(W.composerTurn(lock, sending, "r2", NOW + W.COMPOSER_TURN_MAX_MS + 1), "overdue");
+  // A holder long finished is simply free, however old its turn.
+  assert.equal(W.composerTurn(lock, Object.assign({}, sending, { status: "done" }), "r2", NOW + W.COMPOSER_TURN_MAX_MS + 1), "free");
 });
 
 test("setupPageAction: the Options page a run was set up on goes once the run has started", () => {
