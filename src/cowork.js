@@ -991,6 +991,30 @@
     return "wait";
   }
 
+  // Does the editor hold this step's prompt, and nothing else? claude.ai keeps
+  // an unsent composer's text as a draft for the page, and every chat about to
+  // start in a project is typed on the same page: two runs starting there at
+  // once (the owner's Dec 15 export: two cases' sends from one project page a
+  // second apart, both hidden tabs) can find the other's prompt in the editor.
+  // The driver only inserted at the caret and checked that the prompt's first
+  // characters were somewhere in the editor, so the other case's text went
+  // out with this one's. Whitespace is not compared (the editor keeps
+  // paragraphs, not line breaks), and the editor may hold a little LESS than
+  // the prompt (it can take Markdown marks as formatting), never more.
+  function promptHeld(editorText, promptText) {
+    const strip = (t) => String(t == null ? "" : t).replace(/\s+/g, "");
+    const want = strip(promptText);
+    const has = strip(editorText);
+    if (!want) return { ok: true, why: "", extra: 0 };
+    const head = String(promptText).trim().slice(0, 8);
+    if (String(editorText == null ? "" : editorText).indexOf(head) === -1)
+      return { ok: false, why: "missing", extra: 0 };
+    const extra = has.length - want.length;
+    if (extra > Math.max(16, Math.round(want.length * 0.02)))
+      return { ok: false, why: "extra", extra: extra };
+    return { ok: true, why: "", extra: 0 };
+  }
+
   /**
    * The proof a Cowork message actually left. /chat/ never appears in a Cowork
    * address, so the Chat driver's confirmation could never fire here; the
@@ -1121,6 +1145,7 @@
     sendWait,
     NO_SEND_CONTROL_MS,
     sentEvidence,
+    promptHeld,
     sameTitle,
     conversationName,
   };

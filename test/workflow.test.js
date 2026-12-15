@@ -4410,3 +4410,36 @@ test("openedTabsIn: a tab id written down before Chrome restarted answers nothin
   assert.equal(W.openedTabsIn(made, null).a, 41);
   assert.deepEqual(W.openedTabsIn(null, "s1"), {});
 });
+
+// ---- one fresh send per page at a time --------------------------------------
+test("composerKey: the page a fresh send is typed on, and none for a conversation", () => {
+  const P = "019f3fcd-9b35-7715-b2cc-b227512b5459";
+  assert.equal(W.composerKey("https://claude.ai/cowork/project/" + P), "project:" + P);
+  // claude.ai's two addresses for one project's page.
+  assert.equal(W.composerKey("https://claude.ai/project/" + P + "/"), "project:" + P);
+  assert.equal(W.composerKey("https://claude.ai/new"), "new");
+  assert.equal(W.composerKey("https://claude.ai/"), "new");
+  assert.equal(W.composerKey("https://claude.ai/code"), "code");
+  assert.equal(W.composerKey("https://claude.ai/chat/3f2b8c1e-0000-4000-8000-000000000001"), null);
+  assert.equal(W.composerKey("https://claude.ai/cowork/cse_x1"), null);
+});
+
+test("composerTurn: the next fresh send waits until the one before it has left the page", () => {
+  const lock = { run: "r1", stepIndex: 0, at: NOW };
+  const sending = { id: "r1", status: "running", phase: "sending", stepIndex: 0 };
+  const later = NOW + 60 * 1000;
+  assert.equal(W.composerTurn(null, null, "r2", later), "free");
+  // Its own turn, taken again after a worker restart.
+  assert.equal(W.composerTurn(lock, sending, "r1", later), "free");
+  // Still typing or uploading.
+  assert.equal(W.composerTurn(lock, sending, "r2", later), "");
+  // Its message left: waiting for the reply, or a later step, or stopped.
+  assert.equal(W.composerTurn(lock, Object.assign({}, sending, { phase: "awaiting-reply" }), "r2", later), "free");
+  assert.equal(W.composerTurn(lock, Object.assign({}, sending, { stepIndex: 1 }), "r2", later), "free");
+  assert.equal(W.composerTurn(lock, Object.assign({}, sending, { status: "error" }), "r2", later), "free");
+  assert.equal(W.composerTurn(lock, null, "r2", later), "free");
+  // Just taken: the holder is not marked as sending yet.
+  assert.equal(W.composerTurn(lock, Object.assign({}, sending, { phase: "idle" }), "r2", NOW + 5000), "");
+  // A ceiling: a holder that never finishes is not waited on for ever.
+  assert.equal(W.composerTurn(lock, sending, "r2", NOW + W.COMPOSER_TURN_MAX_MS + 1), "overdue");
+});

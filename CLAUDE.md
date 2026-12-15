@@ -80,6 +80,18 @@ than inline in the wiring.
   (`W.stepTabMismatch`). A tab id a run wrote down is believed only in the
   browser session it was written in (`W.openedTabsIn`). The owner, 2026-12-15:
   several cases' runs going at once put a prompt in the wrong chat.
+- **Every chat about to start in a project is typed on the SAME page, and
+  claude.ai keeps an unsent composer's text as that page's draft.** Two runs
+  starting there at once (the owner's Dec 15 export: two cases' first sends
+  left one project page a second apart, each in its own hidden tab, and a
+  prompt went to the wrong chat) can find the other's prompt in the editor.
+  So a step that starts a conversation takes the page's turn before its tab
+  is opened (`W.composerTurn`, `awaitComposerTurn`; a ceiling, then it goes
+  and says so, `step.turn`), and the driver clears what the editor already
+  held, checks it holds the prompt and nothing more, and checks again before
+  the press (`K.promptHeld`); more than the prompt is not sent. Wave members
+  still open together: they have only the driver's check. That the draft is
+  how the text crossed is an inference from the timing, not seen on the page.
 - **Storage read-modify-writes in the worker run one at a time.** The
   diagnostics flush and the case-window record (`noteCaseWindow`) are
   serialized; two overlapping ones lost entries (the Dec 9 export).
