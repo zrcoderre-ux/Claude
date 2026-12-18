@@ -102,6 +102,42 @@
     return segs.slice(1, -1).some((s) => (DD ? DD.isTextFilesDir(s) : /^text ?files$/i.test(s)));
   }
 
+  /**
+   * The text files a case folder's run would upload, for the owner to pick
+   * from (the owner, 2026-12-18: "an option in claude run that lets me
+   * manually select which text files get included in the upload. By default
+   * it still sends them all"). `entries` are the host's listing ({ rel });
+   * answers the rels under the folder's Text Files that would become
+   * documents (no spreadsheet, which is a key candidate and never uploads,
+   * and no junk), in path order, shown by their path below Text Files.
+   */
+  function textFileChoices(entries, folderName) {
+    const out = [];
+    for (const e of entries || []) {
+      const rel = str(e && e.rel);
+      if (!safeRel(rel, folderName) || !needsBytes(rel)) continue;
+      const segs = rel.split("/");
+      const name = segs[segs.length - 1];
+      if (DD && (DD.isSpreadsheetName(name) || segs.some(DD.isJunkName))) continue;
+      const at = segs.findIndex((s, i) => i > 0 && (DD ? DD.isTextFilesDir(s) : /^text ?files$/i.test(s)));
+      out.push({ rel, label: segs.slice(at + 1).join("/") });
+    }
+    return out.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+  }
+
+  /**
+   * The listing with the text files the owner unticked taken out: `chosen`
+   * is the set of rels kept, or null for "all of them" (no pick was made).
+   * Only a text file can be left out this way; the rest of the folder (its
+   * key, its originals' stand-ins) still goes to the door whole, so the
+   * LEAKS gate and the split see the folder as they always did.
+   */
+  function keepChosen(entries, folderName, chosen) {
+    if (!chosen) return (entries || []).slice();
+    const choices = new Set(textFileChoices(entries, folderName).map((c) => c.rel));
+    return (entries || []).filter((e) => !choices.has(str(e && e.rel)) || chosen.has(str(e && e.rel)));
+  }
+
   /** The stand-ins among a list of files (anything marked __cumStandIn). */
   function standIns(files) {
     return (files || []).filter((f) => f && f.__cumStandIn === true);
@@ -267,7 +303,7 @@
     }
   }
 
-  const api = { MAX_AGE_MS, CHUNK, MARKER, AGAIN_KEY, AGAIN_MAX_AGE_MS, originOf, againRequest, checkAgain, checkRequest, safeRel, needsBytes, standIns, chunkOffsets, dayText, bannerText, failText };
+  const api = { MAX_AGE_MS, CHUNK, MARKER, AGAIN_KEY, AGAIN_MAX_AGE_MS, originOf, againRequest, checkAgain, checkRequest, safeRel, needsBytes, textFileChoices, keepChosen, standIns, chunkOffsets, dayText, bannerText, failText };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.CUMPdfPlusRun = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

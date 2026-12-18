@@ -85,6 +85,11 @@
     .cumwf-doc-size { color:#8a8a8a; }
     .cumwf-doc-chats { display:flex; gap:10px; flex-wrap:wrap; margin-left:auto; align-items:center; }
     .cumwf-doc-head { background:rgba(0,0,0,0.03); border-style:dashed; }
+    .cumwf-tpick { border:1px solid rgba(37,99,235,0.45); background:rgba(37,99,235,0.06); border-radius:8px; padding:10px 12px; margin:8px 0; }
+    .cumwf-tpick-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+    .cumwf-tpick-head b { margin-right:auto; }
+    .cumwf-tpick-list { display:flex; flex-direction:column; gap:3px; max-height:320px; overflow:auto; margin-bottom:8px; }
+    .cumwf-tpick-list label { display:flex; gap:6px; align-items:center; }
     .cumwf-doc-head .cumwf-doc-name { font-weight:700; color:#6b6b6b; }
     .cumwf-check { display:inline-flex; align-items:center; gap:4px; font-size:12px; }
     .cumwf-check input { margin:0; }
@@ -1566,6 +1571,7 @@
     let editingRun = false;
     let pdfplusHold = null; // a run from PDF+ held for its key: { auto, docsPending }
     let caseTake = null; // the last case folder taken: { docs, key } promises
+    let textPick = null; // the text-file picker up for a run from PDF+: { box, done }
     // The case's eCourt page, from a run set up from PDF+ (takeFromPdfPlus):
     // saved with the run, whose chats then open in that page's window.
     let caseWindowUrl = "";
@@ -1720,6 +1726,8 @@
         ? h.pasteState === "refused"
           ? "What you copied was held by the paste check — paste it with the pseudonyms and the run goes on, or press this to start without it"
           : ""
+        : h.picking
+        ? "Waiting for you to pick the text files to upload"
         : h.docsPending
         ? "Waiting for PDF+'s papers to come over"
         : !keyAttached()
@@ -1756,7 +1764,82 @@
         maybeProceed();
       });
     }
+    // The text files a run from PDF+ uploads, picked by hand where the
+    // banner's switch asks for it (the owner, 2026-12-18: "an option in
+    // claude run that lets me manually select which text files get included
+    // in the upload. By default it still sends them all"). Every box starts
+    // ticked; nothing is read across until Use these is pressed, and Save is
+    // held meanwhile. Answers the Set of rels kept, or null where the editor
+    // closed (or the pick was dropped) first.
+    function endTextPick(result) {
+      const p = textPick;
+      textPick = null;
+      if (!p) return;
+      if (p.box.parentNode) p.box.parentNode.removeChild(p.box);
+      if (pdfplusHold) {
+        pdfplusHold.picking = false;
+        syncSaveHold();
+      }
+      p.done(result);
+    }
+    function pickTextFiles(choices) {
+      endTextPick(null);
+      if (!editingRun || !ui.docsRow) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        const box = doc.createElement("div");
+        box.className = "cumwf-tpick";
+        const n = choices.length;
+        box.innerHTML =
+          `<div class="cumwf-tpick-head"><b>Pick the text files to upload (${n})</b>` +
+          `<button class="cumwf-btn mini cumwf-tpick-all" type="button">All</button>` +
+          `<button class="cumwf-btn mini cumwf-tpick-none" type="button">None</button></div>` +
+          `<div class="cumwf-tpick-list">` +
+          choices
+            .map(
+              (c, i) =>
+                `<label><input type="checkbox" checked data-i="${i}" /> ${esc(c.label)}</label>`
+            )
+            .join("") +
+          `</div>` +
+          `<button class="cumwf-btn cumwf-tpick-go" type="button">Use these ${n}</button>`;
+        const boxes = Array.from(box.querySelectorAll(".cumwf-tpick-list input"));
+        const go = box.querySelector(".cumwf-tpick-go");
+        const count = () => {
+          const k = boxes.filter((b) => b.checked).length;
+          go.textContent = k === n ? "Use all " + n : "Use these " + k + " of " + n;
+        };
+        count();
+        boxes.forEach((b) => b.addEventListener("change", count));
+        box.querySelector(".cumwf-tpick-all").addEventListener("click", () => {
+          boxes.forEach((b) => (b.checked = true));
+          count();
+        });
+        box.querySelector(".cumwf-tpick-none").addEventListener("click", () => {
+          boxes.forEach((b) => (b.checked = false));
+          count();
+        });
+        go.addEventListener("click", () => {
+          const keep = new Set();
+          boxes.forEach((b) => {
+            if (b.checked) keep.add(choices[Number(b.getAttribute("data-i"))].rel);
+          });
+          endTextPick(keep);
+        });
+        ui.docsRow.insertBefore(box, ui.docs);
+        textPick = { box, done: resolve };
+        if (pdfplusHold) {
+          pdfplusHold.picking = true;
+          syncSaveHold();
+        }
+        try {
+          box.scrollIntoView({ behavior: "smooth", block: "center" });
+        } catch (e) {
+          /* ignore */
+        }
+      });
+    }
     function releaseHold() {
+      endTextPick(null);
       pdfplusHold = null;
       caseTake = null;
       ui.save.disabled = false;
@@ -2020,6 +2103,11 @@
       },
       releaseHold() {
         releaseHold();
+      },
+      // The banner's "Pick the text files" switch (src/pdfplus-run.js):
+      // [{ rel, label }] → Promise of the Set of rels kept, or null.
+      pickTextFiles(choices) {
+        return pickTextFiles(choices || []);
       },
       takeFromPdfPlus(files, info) {
         const i = info || {};

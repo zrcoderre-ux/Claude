@@ -139,3 +139,33 @@ test("Next run carries the chat's ruling (the fakes) to paste", () => {
   assert.strictEqual(none.pasteText, "");
   assert.match(R2.bannerText(none), /no ruling, so nothing is pasted/);
 });
+
+// The owner, 2026-12-18: "an option in claude run that lets me manually
+// select which text files get included in the upload. By default it still
+// sends them all".
+test("the text files offered for picking are the ones that would upload", () => {
+  const R3 = require("../src/pdfplusrun.js");
+  const F = "Doe v Roe 24STCV00001";
+  const entries = [
+    { rel: F + "/Text Files/Opposition.txt" },
+    { rel: F + "/Text Files/Motion.txt" },
+    { rel: F + "/Text Files/sub/Exhibit A.txt" },
+    { rel: F + "/Text Files/.DS_Store" },
+    { rel: F + "/pseudonym_key.xlsx" },
+    { rel: F + "/Motion.pdf" },
+    { rel: "Other/Text Files/x.txt" },
+  ];
+  const c = R3.textFileChoices(entries, F);
+  assert.deepStrictEqual(c.map((x) => x.label), ["Motion.txt", "Opposition.txt", "sub/Exhibit A.txt"]);
+  // No pick: everything goes, as before.
+  assert.deepStrictEqual(R3.keepChosen(entries, F, null), entries);
+  // A pick leaves out only the unticked text files; the key and the
+  // originals' entries stay for the gate and the split.
+  const kept = R3.keepChosen(entries, F, new Set([F + "/Text Files/Motion.txt"])).map((e) => e.rel);
+  assert.ok(kept.includes(F + "/Text Files/Motion.txt"));
+  assert.ok(!kept.includes(F + "/Text Files/Opposition.txt"));
+  assert.ok(!kept.includes(F + "/Text Files/sub/Exhibit A.txt"));
+  assert.ok(kept.includes(F + "/pseudonym_key.xlsx"));
+  assert.ok(kept.includes(F + "/Motion.pdf"));
+  assert.ok(kept.includes(F + "/Text Files/.DS_Store"));
+});
