@@ -246,8 +246,26 @@
         say(R.failText(why, req) + (list && list.error && why === "host" ? " (" + list.error + ")" : ""), true);
         return { ok: false, why };
       }
+      // Every text file goes unless the banner's "Pick the text files"
+      // switch is on; then the run's editor asks which, all ticked, before
+      // a byte is read across (the owner, 2026-12-18).
+      let entries = list.entries || [];
+      if ((await pickFilesOn()) && form.pickTextFiles) {
+        const choices = R.textFileChoices(entries, req.folderName);
+        if (choices.length) {
+          say("Pick the text files to upload for " + req.folderName + " in the run's Documents, then press Use these.", false);
+          const chosen = await form.pickTextFiles(choices);
+          if (!chosen) {
+            letGo();
+            say("The text files were not picked (the run's editor was closed), so nothing was added. Press the Claude button in PDF+ again.", true);
+            return { ok: false, why: "unpicked" };
+          }
+          entries = R.keepChosen(entries, req.folderName, chosen);
+          say("Bringing " + req.folderName + "'s papers over from PDF+…", false);
+        }
+      }
       const files = [];
-      for (const e of list.entries || []) {
+      for (const e of entries) {
         if (!R.safeRel(e.rel, req.folderName)) continue;
         const name = e.rel.slice(e.rel.lastIndexOf("/") + 1);
         let f;
@@ -347,6 +365,19 @@
     });
   }
 
+  // Pick which text files go, by hand (the owner, 2026-12-18). Off unless
+  // turned on, so every text file goes, as it always did. Remembered.
+  const PICK_KEY = "cum_pdfplus_pickfiles";
+  function pickFilesOn() {
+    return new Promise((resolve) => {
+      try {
+        chrome.storage.local.get(PICK_KEY, (r) => resolve(!!(r && r[PICK_KEY] === true)));
+      } catch (e) {
+        resolve(false);
+      }
+    });
+  }
+
   /** Mount the banner above the Workflows toolbar (`anchor`), and look for a request. */
   function init(anchor, opts) {
     if (!anchor || !anchor.parentNode || !R) return;
@@ -358,11 +389,22 @@
       '<span class="pdfplus-text"></span>' +
       '<label class="pdfplus-auto" title="Once the case folder\'s papers are in and its pseudonym key is attached, press Save and start this run for me">' +
       '<input type="checkbox"> Start once the key is attached</label>' +
+      '<label class="pdfplus-auto pdfplus-pick" title="Before the papers come over, list the case folder\'s text files in the run\'s Documents, every one ticked, and upload only the ones left ticked. Off: every text file goes.">' +
+      '<input type="checkbox"> Pick the text files</label>' +
       '<button type="button" class="pdfplus-dismiss">Dismiss</button>';
     anchor.parentNode.insertBefore(box, anchor);
     ui = { box, text: box.querySelector(".pdfplus-text") };
     box.querySelector(".pdfplus-dismiss").addEventListener("click", dismiss);
-    const autoBox = box.querySelector(".pdfplus-auto input");
+    const autoBox = box.querySelector(".pdfplus-auto:not(.pdfplus-pick) input");
+    const pickBox = box.querySelector(".pdfplus-pick input");
+    pickFilesOn().then((on) => (pickBox.checked = on));
+    pickBox.addEventListener("change", () => {
+      try {
+        chrome.storage.local.set({ [PICK_KEY]: pickBox.checked });
+      } catch (e) {
+        /* this page's choice only */
+      }
+    });
     autoStartOn().then((on) => (autoBox.checked = on));
     autoBox.addEventListener("change", () => {
       try {

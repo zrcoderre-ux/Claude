@@ -1525,6 +1525,16 @@ unlocks when the key is in. A folder with no key keeps Save held (attach one
 with the key picker and it goes on from there); a pick the LEAKS gate stopped,
 or a request the host could not serve, lets Save go and starts nothing.
 
+**Pick the text files, or send them all.** Every text file under `Text Files`
+goes up by default. Tick the banner's **Pick the text files** (off unless you
+turn it on; remembered, and it covers Next run too) and, before anything is read
+across, the run's Documents lists the folder's text files, every one ticked:
+untick what should stay home and press **Use these** (Save and start this run
+is held until you do). Only a text file can be left out this way; the LEAKS
+gate, the key and every other check see the folder as always. Closing the
+editor before you press it adds nothing (`textFileChoices`, `keepChosen` in
+`src/pdfplusrun.js`; `pickTextFiles` in `src/workflowform.js`).
+
 Only the files that door could take — what is under `Text Files`, and the
 spreadsheets (key candidates) — are read across; the rest of the folder comes
 as empty stand-ins carrying their paths, so the LEAKS gate and the split see the
