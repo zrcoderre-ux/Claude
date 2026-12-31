@@ -402,8 +402,59 @@
     });
   }
 
-  function showThisTab() {
-    return askWorker("cum-show-tab");
+  function showThisTab(opts) {
+    return askWorker("cum-show-tab", opts);
+  }
+
+  /**
+   * The page's message box, waited for the way K.editorWait says. Answers
+   * { editor, note }: the note says how long it took and what was done, where
+   * it was not simply there. `stop` is asked between looks (a Pause).
+   */
+  async function waitForEditor(stop) {
+    const t0 = Date.now();
+    let looks = 0;
+    let asked = false;
+    let focusAsked = false;
+    let loan = null;
+    let shown = "";
+    const visible = () => document.visibilityState === "visible";
+    const giveBack = () => {
+      if (loan) askWorker("cum-return-focus", { loan: loan });
+      loan = null;
+    };
+    for (;;) {
+      const editor = C.findEditor();
+      const ms = Date.now() - t0;
+      const took = Math.round(ms / 1000) + "s" + (shown ? "; " + shown : "");
+      if (editor) giveBack();
+      if (editor) return { editor: editor, note: ms > 5000 ? "found after " + took : "" };
+      if (stop && stop()) {
+        giveBack();
+        return { editor: null, note: "" };
+      }
+      looks++;
+      const next = K.editorWait({ ms: ms, looks: looks, visible: visible(), asked: asked, focusAsked: focusAsked });
+      if (next === "give-up") giveBack();
+      if (next === "give-up")
+        return { editor: null, note: "none after " + took + "; " + looks + " looks; page " + document.visibilityState };
+      if (next === "show") {
+        asked = true;
+        // Never out from behind the tab being worked in: only made the
+        // visible tab of a window that is not in front.
+        const r = await showThisTab({ activateOnly: true });
+        shown = r.ok ? "the tab was shown (" + (r.why || "shown") + ")" : "the tab was not shown — " + (r.error || "no reason given");
+        continue;
+      }
+      if (next === "focus") {
+        focusAsked = true;
+        const r = await askWorker("cum-borrow-focus", { ms: 20000 }, (K.LOAN_WAIT_MS || 35000) + 10000);
+        if (r.ok) loan = r.loan || {};
+        shown += (shown ? "; " : "") + (r.ok ? "focus was borrowed (" + (r.why || "lent") + ")" : "focus was not borrowed: " + (r.error || "no reason given"));
+        continue;
+      }
+      await sleep(500);
+    }
   }
 
   /** The popup's Cowork settings — the approval default and the focus switch. */
@@ -1100,9 +1151,15 @@
 
     // The page keeps booting well past document-complete; give the composer
     // real time before concluding it isn't there.
-    let editor = await C.waitFor(C.findEditor, 25000);
-    if (!editor) return fail("no prompt editor on this page");
-    say("editor", "found");
+    const found = await waitForEditor(halted);
+    let editor = found.editor;
+    why = halted();
+    if (why) return standDown(why);
+    if (!editor) {
+      say("editor", found.note);
+      return fail(K.NO_EDITOR);
+    }
+    say("editor", found.note || "found");
 
     // The project's name, cleaned at the moment of USE. A scraped name can
     // arrive carrying the sidebar row's own furniture — "Draft Tentative
@@ -1365,6 +1422,7 @@
   window.CUMCoworkSend = {
     applies: applies,
     send: send,
+    waitForEditor: waitForEditor,
     selectProject: selectProject,
     attachFiles: attachFiles,
     humanTurns: humanTurns,

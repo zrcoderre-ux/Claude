@@ -749,6 +749,48 @@
     return "activate";
   }
 
+  /**
+   * Waiting for the message box of a page nobody is looking at. A new chat's
+   * tab is opened behind your work, and claude.ai draws a hidden page late:
+   * the owner's Dec 31 export has 38 new chats opened hidden, their message
+   * box there after 7 s in the middle case, 32 s at worst, 6 of them with none
+   * at 20 s, and one run stopped for want of it; 11 opened in view all had it
+   * within a second. (The owner: "the page is usually all white for a second".)
+   * So a page still without one is shown in its own window (SHOW_MS), and is
+   * given up on only after both the time and the LOOKS: when Chrome or the
+   * computer stalls, the clock runs out on a page that was asked once or
+   * twice. GIVE_UP_MS ends it whatever the count.
+   *
+   * Being its window's visible tab is not enough where another window covers
+   * that window whole: Chrome calls the page hidden still. The one thing left
+   * is the screen itself, asked for at FOCUS_MS, which the worker lends only
+   * where the popup's "Borrow focus" switch is on.
+   *
+   * w: { ms, looks, visible, asked, focusAsked }.
+   * Answers "wait" | "show" | "focus" | "give-up".
+   */
+  const EDITOR_SHOW_MS = 10 * 1000;
+  const EDITOR_FOCUS_MS = 25 * 1000;
+  const EDITOR_WAIT_MS = 90 * 1000;
+  const EDITOR_LOOKS = 100;
+  const EDITOR_GIVE_UP_MS = 3 * 60 * 1000;
+  function editorWait(w) {
+    const s = w || {};
+    const ms = Number(s.ms) || 0;
+    if (ms >= EDITOR_GIVE_UP_MS) return "give-up";
+    if (ms >= EDITOR_WAIT_MS && (Number(s.looks) || 0) >= EDITOR_LOOKS) return "give-up";
+    if (!s.visible && !s.asked && ms >= EDITOR_SHOW_MS) return "show";
+    if (!s.visible && !s.focusAsked && ms >= EDITOR_FOCUS_MS) return "focus";
+    return "wait";
+  }
+
+  // A send that stopped because the page had no message box: nothing was typed
+  // or attached, so it can be tried again in the page reloaded.
+  const NO_EDITOR = "no prompt editor on this page";
+  function noEditor(res) {
+    return !!res && !res.ok && String(res.error || "").indexOf(NO_EDITOR) !== -1;
+  }
+
   // The popup's Cowork settings. `approval` is the mode a send applies when
   // the job names none; `borrowFocus` allows the project-list ladder's last
   // rung, which takes the screen for a few seconds and so is opt-in; `runAuto`
@@ -1131,6 +1173,14 @@
     menuNeedsTheTab,
     menuNeedsFocus,
     tabRemedy,
+    editorWait,
+    EDITOR_SHOW_MS,
+    EDITOR_FOCUS_MS,
+    EDITOR_WAIT_MS,
+    EDITOR_LOOKS,
+    EDITOR_GIVE_UP_MS,
+    NO_EDITOR,
+    noEditor,
     COWORK_KEY,
     coworkSettings,
     effectiveApproval,

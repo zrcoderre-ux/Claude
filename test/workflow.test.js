@@ -4443,3 +4443,40 @@ test("setupPageAction: the Options page a run was set up on goes once the run ha
   assert.equal(W.setupPageAction(7, 9, false), "close");
   assert.equal(W.setupPageAction(7, null, true), "keep");
 });
+
+test("isStale: a step just taken back gets its three minutes, whoever took it", () => {
+  const late = NOW + W.STALE_MS + 1000;
+  const taken = W.noteStall(stalledRun({ phase: "awaiting-reply" }), late).run;
+  // The Dec 31 export: a second look half a second later counted it again.
+  assert.deepEqual(W.stalledMidStep([taken], late + 563, W.STALE_MS, {}), []);
+  assert.equal(W.stalledMidStep([taken], late + W.STALE_MS + 1, W.STALE_MS, {}).length, 1);
+  // The count belongs to its step.
+  const moved = Object.assign({}, taken, { stepIndex: 3 });
+  assert.equal(W.stalledMidStep([moved], late + 563, W.STALE_MS, {}).length, 1);
+});
+
+test("watchSince: time nobody was watching is not time a step was quiet", () => {
+  let w = W.watchSince(null, NOW);
+  assert.deepEqual([w.since, w.gap], [0, 0]);
+  w = W.watchSince(w, NOW + 30000);
+  assert.equal(w.since, 0);
+  // Asleep for eleven minutes.
+  const back = NOW + 30000 + 11 * 60000;
+  w = W.watchSince(w, back);
+  assert.equal(w.since, back);
+  assert.equal(w.gap, 11 * 60000);
+  assert.deepEqual(W.stalledMidStep([stalledRun()], back, W.STALE_MS, { r1: w.since }), []);
+  // Steady looks again: the quiet runs from when they came back.
+  w = W.watchSince(w, back + 30000);
+  assert.deepEqual([w.since, w.gaps], [back, 0]);
+  assert.equal(W.stalledMidStep([stalledRun()], back + W.STALE_MS + 1, W.STALE_MS, { r1: w.since }).length, 1);
+  // A worker that is always late does not shield a dead step for ever.
+  let at = back + 30000;
+  let last = 0;
+  for (let i = 0; i <= W.WATCH_GAPS_MAX; i++) {
+    at += W.WATCH_GAP_MS + 1000;
+    w = W.watchSince(w, at);
+    if (i < W.WATCH_GAPS_MAX) assert.equal(w.since, (last = at));
+  }
+  assert.equal(w.since, last);
+});

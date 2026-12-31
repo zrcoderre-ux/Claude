@@ -834,8 +834,14 @@ async function flushDiag(batch) {
     if (r && r.pdfplusOrigin && !f.caseTag) f.caseTag = DIAG.caseTag(r.pdfplusOrigin.folderName, salt);
     return DIAG.makeEntry(b.kind, f, secrets, b.t);
   });
-  const log = (await get(DIAG.KEY))[DIAG.KEY] || [];
-  await setOrThrow({ [DIAG.KEY]: DIAG.append(log, entries) });
+  // In parts (DIAG.appendParts): only the newest is read and written.
+  const head = await get([DIAG.PARTS_KEY, DIAG.KEY]);
+  const index = head[DIAG.PARTS_KEY] || [];
+  const tailKey = index.length ? DIAG.partKey(index[index.length - 1]) : null;
+  const tail = tailKey ? (await get(tailKey))[tailKey] || [] : [];
+  const plan = DIAG.appendParts(index, tail, entries, head[DIAG.KEY]);
+  await setOrThrow(plan.set);
+  if (plan.remove.length) chrome.storage.local.remove(plan.remove, () => void chrome.runtime.lastError);
   if (owed.entries) diagLost = { entries: diagLost.entries - owed.entries, flushes: diagLost.flushes - owed.flushes, why: diagLost.why };
 }
 
@@ -2025,6 +2031,23 @@ async function sendStepInner(tabId, payload) {
   return { ok: false, error: "no response from page (content script not ready?)" };
 }
 
+// A step handed to a page that never drew its message box (CW.editorWait):
+// nothing was typed or attached, so the page is reloaded and the step handed
+// over once more before the run is stopped for it.
+async function sendPastBlank(tabId, payload) {
+  const res = await sendStep(tabId, payload);
+  if (!CW.noEditor(res) || (payload && payload.awaitOnly)) return res;
+  diag("tab.reloaded", { run: payload.runId, stepIndex: payload.stepIndex, chat: payload.chatId, tabId: tabId, why: "no message box was drawn" });
+  try {
+    await chrome.tabs.reload(tabId);
+    await waitTabComplete(tabId, 30000);
+    await sleep(2500);
+  } catch (e) {
+    return res;
+  }
+  return sendStep(tabId, Object.assign({}, payload, { reloaded: true }));
+}
+
 // A step whose tab was taken to another conversation (workflow-run.js,
 // movedResult) is picked back up in a tab of its OWN conversation: waiting
 // for the reply where the message went, or sending afresh where it had not
@@ -2323,7 +2346,7 @@ async function runMember(runId, run, src, plan, opened, waveStartedAt) {
 
   let res;
   try {
-    res = await sendStep(tab.id, payload);
+    res = await sendPastBlank(tab.id, payload);
   } catch (e) {
     res = { ok: false, error: String((e && e.message) || e) };
   }
@@ -2731,7 +2754,7 @@ async function driveRunInner(runId, opts) {
             : null,
         coworkProjectId: step.firstInChat && !saved.url ? chatProjectPage(chat) : null,
       };
-      let res = await sendStep(tab.id, payload);
+      let res = await sendPastBlank(tab.id, payload);
 
       // A page that never answers usually has a stale content script: the
       // extension was reloaded (or updated) while this tab stayed open, which
@@ -2926,8 +2949,54 @@ async function stallTab(run) {
   }
 }
 
+// The watchdog's looks, one at a time. When storage or the whole browser
+// stalls, the keepalive alarms pile up and are all answered together, and each
+// used to count the same quiet step again from its own old reading: two
+// take-backs half a second apart, and runs stopped as "went quiet 4 times"
+// whose replies were in the chat (the owner's Dec 31 export).
+const WATCH_KEY = "cum_wf_watch";
+const WATCH_LOOK_MAX_MS = 60 * 1000;
+let watchLook = 0; // when the look under way began; 0 for none
+
+// When the watchdog began watching without a break (W.watchSince).
+async function watchingSince() {
+  try {
+    const was = (await chrome.storage.session.get(WATCH_KEY))[WATCH_KEY] || null;
+    const next = W.watchSince(was, Date.now());
+    if (next.gap) diag("watch.gap", { ms: next.gap, grace: next.since === next.at });
+    await chrome.storage.session.set({ [WATCH_KEY]: { at: next.at, since: next.since, gaps: next.gaps } });
+    return next.since;
+  } catch (e) {
+    return 0;
+  }
+}
+
 async function startRuns(kind /* "time" | "reset" | "hold" | "pickup" */) {
+  if (kind !== "pickup") return startDueRuns(kind, null);
+  const mine = Date.now();
+  if (watchLook && mine - watchLook < WATCH_LOOK_MAX_MS) return;
+  watchLook = mine;
+  // The look only: driving what it finds goes on for hours.
+  const looked = () => {
+    if (watchLook === mine) watchLook = 0;
+  };
+  try {
+    return await startDueRuns(kind, looked);
+  } finally {
+    looked();
+  }
+}
+
+async function startDueRuns(kind, looked) {
   const runs = await readRuns();
+  let beats = {};
+  if (kind === "pickup") {
+    beats = await readBeats(runs.map((r) => r.id));
+    // Time nobody was watching (the computer asleep, Chrome stalled) is not
+    // time a step was quiet: its page could not report then either.
+    const since = await watchingSince();
+    for (const id of Object.keys(beats)) beats[id] = Math.max(beats[id], since);
+  }
   const now = Date.now();
   const due =
     kind === "hold"
@@ -2935,17 +3004,18 @@ async function startRuns(kind /* "time" | "reset" | "hold" | "pickup" */) {
       : kind === "reset"
       ? W.pendingResetRuns(runs)
       : kind === "pickup"
-      ? W.pickupRuns(runs, now, W.STALE_MS, await readBeats(runs.map((r) => r.id)))
+      ? W.pickupRuns(runs, now, W.STALE_MS, beats)
       : W.dueRuns(runs, now);
   // A step taken back from a driver that died is counted, and past
   // W.MAX_STALLS the run stops and says so instead of opening the chat again.
   const stopped = new Set();
   if (kind === "pickup") {
-    const beats = await readBeats(runs.map((r) => r.id));
     for (const r of W.stalledMidStep(runs, now, W.STALE_MS, beats)) {
       if (drivingRuns.has(r.id)) continue; // still in hand here; nothing to take back
       const fresh = await readRun(r.id);
       if (!fresh || fresh.status !== "running" || fresh.phase !== r.phase) continue;
+      // Moved on, or taken back, since the reading above.
+      if (!W.stalledMidStep([fresh], Date.now(), W.STALE_MS, beats).length) continue;
       const counted = W.noteStall(fresh, Date.now());
       await saveRun(counted.run);
       diag("run.stall", Object.assign(
@@ -2960,6 +3030,7 @@ async function startRuns(kind /* "time" | "reset" | "hold" | "pickup" */) {
     }
   }
   const go = due.filter((r) => !stopped.has(r.id));
+  if (looked) looked();
   // Concurrently. Runs are independent — their own window, their own
   // conversations, their own storage keys — and a run is hours long, so driving
   // them one after another would mean a second matter queued for the same
@@ -3740,6 +3811,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       const remedy = CW.tabRemedy(tab, focused);
       if (remedy === "none") return { ok: true, why: "already the visible tab in its window" };
+      if (remedy === "own-window" && msg.activateOnly)
+        return { ok: false, error: "it is behind the tab you're working in, and was left there" };
       if (remedy === "activate") {
         try {
           await chrome.tabs.update(tab.id, { active: true });
@@ -3795,7 +3868,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return {
           ok: false,
           error:
-            'off — the popup\'s "Borrow focus to load a project list" switch is not on',
+            'off — the popup\'s "Borrow focus" switch is not on',
         };
       // Another page's loan is out: wait for it to come back (CW.loanTurn)
       // rather than hand it back from under a list still loading.

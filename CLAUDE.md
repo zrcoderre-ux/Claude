@@ -102,6 +102,22 @@ than inline in the wiring.
   the press (`K.promptHeld`); more than the prompt is not sent. Wave members
   still open together: they have only the driver's check. That the draft is
   how the text crossed is an inference from the timing, not seen on the page.
+- **A page in a hidden tab draws late, and "active" is not "visible".** In the
+  Dec 31 export 38 new chats opened hidden had their message box after 7 s in
+  the median and 32 s at worst (11 opened in view: under a second), and a run
+  stopped on "no prompt editor". `waitForEditor` (`cowork-composer.js`,
+  decided by `K.editorWait`) shows the tab, asks for the screen only under the
+  popup's Borrow focus switch, and counts LOOKS as well as time; the worker
+  reloads once (`sendPastBlank`). Tried in Chromium: a tab made active in a
+  window another window covers whole stays `hidden`. Playwright's own launch
+  reports every tab as visible; drive Chromium over raw CDP to test this.
+- **The watchdog's evidence stops when Chrome does.** Heartbeats, alarms and
+  storage all stall together and the alarms then arrive in a heap, so looks run
+  one at a time, a gap between looks is not quiet (`W.watchSince`), and a
+  take-back counts as progress for its step (`isStale`).
+- **Every storage write is handed, old value and new, to every open claude.ai
+  tab.** Never keep a big, often-written record under one key: the diagnostics
+  log was a megabyte rewritten per flush, and is in parts now (`appendParts`).
 - **Storage read-modify-writes in the worker run one at a time.** The
   diagnostics flush and the case-window record (`noteCaseWindow`) are
   serialized; two overlapping ones lost entries (the Dec 9 export).

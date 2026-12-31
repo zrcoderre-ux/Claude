@@ -2512,6 +2512,24 @@
     );
   }
 
+  // The watchdog looks every thirty seconds. A longer silence between two looks
+  // means nothing here was running (the computer asleep, Chrome stalled), and a
+  // page's heartbeat had stopped for the same reason; so the quiet is counted
+  // from when the looks came back. Not for ever: past WATCH_GAPS_MAX broken
+  // looks in a row the heartbeats are taken at their word again, or a worker
+  // that is always late would never take back a step that is really dead.
+  // `was` is the last look's { at, since, gaps }; answers the next, with the
+  // gap's length (0 for none).
+  const WATCH_GAP_MS = 90 * 1000;
+  const WATCH_GAPS_MAX = 5;
+  function watchSince(was, now) {
+    if (!was || typeof was.at !== "number") return { at: now, since: 0, gaps: 0, gap: 0 };
+    const gap = now - was.at;
+    if (!(gap > WATCH_GAP_MS)) return { at: now, since: was.since || 0, gaps: 0, gap: 0 };
+    const gaps = (was.gaps || 0) + 1;
+    return { at: now, since: gaps > WATCH_GAPS_MAX ? was.since || 0 : now, gaps: gaps, gap: gap };
+  }
+
   // How many times the watchdog takes back one step before it stops asking.
   // Every take-back of a step whose message hadn't gone out opens its chat
   // afresh, and a cause that repeats (a page that fails with no worker left to
@@ -2616,9 +2634,14 @@
 
   // `beatAt` is the run's own heartbeat key — the page saying "still mine".
   // Either signal being recent means someone is on it.
+  // A take-back of this same step counts too: the worker that took it back may
+  // have died before it got anywhere, and the next one, seconds later, must
+  // give the step its three minutes rather than count it again.
   function isStale(run, now, staleMs, beatAt) {
+    const s = run && run.stalls;
     const at = Math.max(
       run && typeof run.lastProgressAt === "number" ? run.lastProgressAt : 0,
+      s && s.step === run.stepIndex && typeof s.at === "number" ? s.at : 0,
       typeof beatAt === "number" ? beatAt : 0
     );
     return now - at > (staleMs || STALE_MS);
@@ -4540,6 +4563,9 @@
     isStale,
     stalledMidStep,
     MAX_STALLS,
+    watchSince,
+    WATCH_GAP_MS,
+    WATCH_GAPS_MAX,
     noteStall,
     pageFailure,
     pageFailedNow,

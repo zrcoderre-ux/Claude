@@ -128,3 +128,30 @@ test("scrub: a key's word is taken out where it is written as a name, not from t
   // A phrase is still matched whatever its case.
   assert.doesNotMatch(DL.scrub("for running springs tool co.", secrets), /springs/i);
 });
+
+test("the log is kept in parts: only the newest is written, the oldest go", () => {
+  const D = require("../src/diaglog.js");
+  const mk = (a, b) => Array.from({ length: b - a }, (_, i) => ({ t: a + i, kind: "k" }));
+  const store = { [D.KEY]: mk(0, 250) }; // the old single array
+  const add = (entries, max) => {
+    const index = store[D.PARTS_KEY] || [];
+    const tail = index.length ? store[D.partKey(index[index.length - 1])] : [];
+    const plan = D.appendParts(index, tail, entries, store[D.KEY], max);
+    Object.assign(store, plan.set);
+    for (const k of plan.remove) delete store[k];
+    return plan;
+  };
+  assert.equal(D.readParts(store).length, 250);
+  add(mk(250, 251));
+  assert.equal(store[D.KEY], undefined);
+  assert.deepEqual(D.readParts(store).map((e) => e.t), mk(0, 251).map((e) => e.t));
+  // One more line touches one part.
+  assert.deepEqual(Object.keys(add(mk(251, 252)).set), [D.partKey(2)]);
+  // Past the cap the oldest parts go, and never below the cap.
+  for (let i = 252; i < 900; i += 7) add(mk(i, Math.min(900, i + 7)), 400);
+  const got = D.readParts(store).map((e) => e.t);
+  assert.equal(got[got.length - 1], 899);
+  assert.ok(got.length >= 400 && got.length < 500, String(got.length));
+  assert.deepEqual(got, mk(900 - got.length, 900).map((e) => e.t));
+  assert.equal(Object.keys(store).filter((k) => k.indexOf(D.PART_PREFIX) === 0).length, store[D.PARTS_KEY].length);
+});
