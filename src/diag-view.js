@@ -39,11 +39,12 @@
   // key and every run as they are now.
   async function build() {
     const idsKey = runIdsKey();
-    const base = await get([DL.KEY, DL.SALT_KEY, "cum_pseudo_keys", "cum_pseudo_master", idsKey]);
+    const base = await get([DL.PARTS_KEY, DL.KEY, DL.SALT_KEY, "cum_pseudo_keys", "cum_pseudo_master", idsKey]);
     const ids = base[idsKey] || [];
     const store = ids.length ? await get(ids.map(runKey)) : {};
     const runs = ids.map((id) => store[runKey(id)]).filter(Boolean);
-    const log = base[DL.KEY] || [];
+    const parts = (base[DL.PARTS_KEY] || []).map(DL.partKey);
+    const log = DL.readParts(Object.assign({}, base, parts.length ? await get(parts) : {}));
     const secrets = DL.secretsFrom(base.cum_pseudo_keys || {}, runs, base.cum_pseudo_master || null);
     // Only the runs the log mentions, so the file says nothing about the rest.
     const mentioned = new Set(log.map((e) => e && e.run).filter(Boolean));
@@ -124,9 +125,12 @@
   $("diag-clear").addEventListener("click", () => {
     if (!confirm("Clear the diagnostics log? This cannot be undone.")) return;
     try {
-      chrome.storage.local.set({ [DL.KEY]: [] }, () => {
-        note("Cleared.");
-        render();
+      chrome.storage.local.get(DL.PARTS_KEY, (o) => {
+        const keys = ((o && o[DL.PARTS_KEY]) || []).map(DL.partKey);
+        chrome.storage.local.remove(keys.concat([DL.PARTS_KEY, DL.KEY]), () => {
+          note("Cleared.");
+          render();
+        });
       });
     } catch (e) {
       /* ignore */
@@ -138,7 +142,7 @@
   let soon = null;
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !changes[DL.KEY]) return;
+      if (area !== "local" || !Object.keys(changes).some((k) => k.indexOf(DL.PART_PREFIX) === 0)) return;
       const panel = document.querySelector('.panel[data-panel="diagnostics"]');
       if (panel && panel.hidden) return;
       clearTimeout(soon);

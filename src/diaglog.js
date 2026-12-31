@@ -307,10 +307,62 @@
     return Object.assign({ t: typeof now === "number" ? now : Date.now(), kind: str(kind).slice(0, 40) }, f);
   }
 
-  function append(log, entries, max) {
+  // The log is stored in PARTS of PART_SIZE entries, one key each, with the
+  // list of parts under PARTS_KEY. It was one array under KEY: a megabyte at
+  // 4,000 entries, rewritten whole for every few lines, and Chrome hands each
+  // storage write, old value and new, to every open claude.ai tab. Only the
+  // newest part is written now.
+  const PARTS_KEY = "cum_diag_parts";
+  const PART_PREFIX = "cum_diag_part_";
+  const PART_SIZE = 100;
+  function partKey(n) {
+    return PART_PREFIX + n;
+  }
+
+  /**
+   * What to write to add `entries`, given the list of parts, the newest part
+   * and (once, on the way over) the old single array. Answers { set, remove }.
+   * The oldest parts go once the rest hold MAX_ENTRIES.
+   */
+  function appendParts(index, tail, entries, legacy, max) {
     const cap = max || MAX_ENTRIES;
-    const next = (Array.isArray(log) ? log : []).concat(entries || []);
-    return next.length > cap ? next.slice(next.length - cap) : next;
+    const old = (Array.isArray(index) ? index : []).slice();
+    const parts = old.slice();
+    const set = {};
+    const remove = [];
+    let n = parts.length ? parts[parts.length - 1] : -1;
+    let cur = parts.length && Array.isArray(tail) ? tail.slice() : [];
+    let add = entries || [];
+    if (Array.isArray(legacy)) {
+      // Before any part was written, so in front of everything.
+      if (!parts.length) add = legacy.concat(add);
+      remove.push(KEY);
+    }
+    for (const e of add) {
+      if (n < 0 || cur.length >= PART_SIZE) {
+        n++;
+        parts.push(n);
+        cur = [];
+      }
+      cur.push(e);
+      set[partKey(n)] = cur;
+    }
+    while (parts.length > 1 && (parts.length - 2) * PART_SIZE + cur.length >= cap) {
+      const k = partKey(parts.shift());
+      delete set[k];
+      remove.push(k);
+    }
+    if (parts.length !== old.length || parts[0] !== old[0]) set[PARTS_KEY] = parts;
+    return { set: set, remove: remove };
+  }
+
+  /** The whole log, oldest first, out of what storage answered. */
+  function readParts(store) {
+    const s = store || {};
+    let out = [];
+    for (const n of s[PARTS_KEY] || []) out = out.concat(s[partKey(n)] || []);
+    if (!out.length && Array.isArray(s[KEY])) out = s[KEY];
+    return out.length > MAX_ENTRIES ? out.slice(out.length - MAX_ENTRIES) : out;
   }
 
   // ---- out of the browser --------------------------------------------------
@@ -489,7 +541,12 @@
     runHandle,
     caseTag,
     makeEntry,
-    append,
+    PARTS_KEY,
+    PART_PREFIX,
+    PART_SIZE,
+    partKey,
+    appendParts,
+    readParts,
     toExport,
     runSummary,
     runChanges,

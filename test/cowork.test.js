@@ -1077,3 +1077,25 @@ test("promptHeld: the editor holds this step's prompt and nothing else", () => {
   // Nothing to type: nothing to check.
   assert.equal(K2.promptHeld("anything", "").ok, true);
 });
+
+test("editorWait: a hidden blank page is shown once, and given up on by looks as well as time", () => {
+  assert.equal(K.editorWait({ ms: 2000, looks: 4 }), "wait");
+  assert.equal(K.editorWait({ ms: K.EDITOR_SHOW_MS, looks: 20 }), "show");
+  assert.equal(K.editorWait({ ms: K.EDITOR_SHOW_MS, looks: 20, asked: true }), "wait");
+  assert.equal(K.editorWait({ ms: K.EDITOR_SHOW_MS, looks: 20, visible: true }), "wait");
+  // Shown, and covered by another window: the screen is asked for, once.
+  assert.equal(K.editorWait({ ms: K.EDITOR_FOCUS_MS, looks: 50, asked: true }), "focus");
+  assert.equal(K.editorWait({ ms: K.EDITOR_FOCUS_MS, looks: 50, asked: true, focusAsked: true }), "wait");
+  assert.equal(K.editorWait({ ms: K.EDITOR_FOCUS_MS, looks: 50, asked: true, visible: true }), "wait");
+  assert.equal(K.editorWait({ ms: K.EDITOR_WAIT_MS, looks: K.EDITOR_LOOKS, asked: true, focusAsked: true }), "give-up");
+  // The clock ran out while Chrome was stalled: two looks are not an answer.
+  assert.equal(K.editorWait({ ms: K.EDITOR_WAIT_MS + 5000, looks: 2, asked: true, focusAsked: true }), "wait");
+  assert.equal(K.editorWait({ ms: K.EDITOR_GIVE_UP_MS, looks: 2, asked: true, focusAsked: true }), "give-up");
+});
+
+test("noEditor: only the send that never had a message box", () => {
+  assert.equal(K.noEditor({ ok: false, error: K.NO_EDITOR + " [send — ]" }), true);
+  assert.equal(K.noEditor({ ok: false, error: "typed the prompt but the editor never took it" }), false);
+  assert.equal(K.noEditor({ ok: true, error: "" }), false);
+  assert.equal(K.noEditor(null), false);
+});

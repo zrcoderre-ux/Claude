@@ -1352,7 +1352,11 @@
     // Only where the URL names a conversation: a chat being opened fresh has
     // nothing to wait for, and waiting anyway would cost every first step ten
     // seconds for nothing.
-    await C.waitFor(C.findEditor, 20000);
+    //
+    // (A new chat's page is waited for further down, and shown if it stays
+    // blank; an address that names a conversation gets its 20 s here first,
+    // for the redirect a deleted one ends in.)
+    await C.waitFor(C.findEditor, msg.expectUrl || msg.awaitOnly ? 20000 : 5000);
     // A chat that already has a conversation and finds a fresh composer at
     // its address: the conversation was deleted (claude.ai sends a deleted
     // one's address to /new). Sending here would open a new chat with none of
@@ -1376,6 +1380,16 @@
     // holds none). Written from here, after the worker's own saves of the
     // run, so a stale copy it held cannot put the project page back.
     if (msg.awaitOnly && stepPin) await adoptHere(runId, msg);
+    // A page still blank: waited for here, before the transcript is sampled,
+    // rather than by the send alone. Without a message box after all of that
+    // the send below says so, and the worker reloads the page once.
+    if (!msg.awaitOnly && !C.findEditor() && window.CUMCoworkSend && window.CUMCoworkSend.waitForEditor) {
+      const drew = await window.CUMCoworkSend.waitForEditor(() => halted);
+      diag("step.drew", { at: location.href, editor: !!drew.editor, note: drew.note, visible: document.visibilityState });
+      if (halted)
+        return await standDown(runId, halted, "stopped before this step's message went out", notes);
+      if (!drew.editor) return { ok: false, error: window.CUMCowork.NO_EDITOR + " (" + drew.note + ")", note: null };
+    }
     if (conversationUuid()) {
       const until = Date.now() + 10000;
       while (Date.now() < until && !assistantMessages().length) await C.sleep(400);
@@ -1939,7 +1953,9 @@
           // worker that asked may have died while this page worked, and then
           // the answer reaches nobody (W.pageFailure). Not for a wave member —
           // its siblings are still working, and the worker settles a wave.
-          if (res && !res.ok && !res.paused && !res.canceled && !msg.waveKey) {
+          // Nor for a page that never drew its message box, the first time:
+          // the worker reloads it and hands the step back (sendPastBlank).
+          if (res && !res.ok && !res.paused && !res.canceled && !msg.waveKey && !(window.CUMCowork.noEditor(res) && !msg.reloaded)) {
             try {
               await updateRun(msg.runId, (r) =>
                 W.pageFailure(r, { stepIndex: msg.stepIndex, error: res.error }, Date.now())

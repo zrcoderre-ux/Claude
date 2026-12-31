@@ -43,12 +43,13 @@ bottom-right corner of [claude.ai](https://claude.ai).
   message into each conversation moves the permission mode from **Manual** to
   **Auto**, so the run doesn't stall on its first tool call. A mode you set
   still wins. See [A run starts on Auto](#a-run-starts-on-auto).
-- **Borrow focus to load a project list** (opt-in, separate toggle) —
+- **Borrow focus to load a project list or a blank new chat** (opt-in, separate toggle) —
   lets a send on the Cowork-style composer bring its own window in front for a bounded time when its
   project list will not load in a tab that is merely visible, and give the
   screen back afterwards. Off by default because it takes the screen. A send
   with a project now opens the project's own page instead of the list, so this
-  only matters for a project known by name alone. See [Cowork](#cowork).
+  matters for a project known by name alone, and for a run's new chat whose page
+  stays blank behind your windows. See [Cowork](#cowork).
 - **Auto-download files Claude produces** (opt-in, separate toggle) — when a
   reply hands you a file, its **Download** button is clicked for you once the
   answer has finished, so a produced document lands in your Downloads folder
@@ -2299,6 +2300,24 @@ restarted mid-wait costs a slow step rather than a stuck one. The step heartbeat
 runs on the same clock, since a lapsed beat invites the worker to take over a
 step that is still going.
 
+**A new chat whose page stays blank is shown, then reloaded.** claude.ai draws a
+page nobody is looking at late: a new chat opened behind your work took seven
+seconds to show its message box in the usual case and over thirty at worst,
+where one opened in view had it within a second, and a run could stop with "no
+prompt editor on this page". So after ten seconds a blank page is made the
+visible tab of its own window, unless that is the window you are working in.
+Where another window covers that one whole, Chrome still counts it as hidden,
+and then only the screen itself helps: with the popup's **Borrow focus** switch
+on, it is taken for up to twenty seconds and given back. Otherwise the step goes
+on waiting, a minute and a half in all (longer where Chrome itself had stalled),
+then reloads the page and tries once more before the run stops. Nothing has been
+typed by then, so nothing can be sent twice.
+
+**A stalled computer is not a dead chat.** A step whose page stops reporting for
+three minutes is taken back, and after four of those the run stops. Time in
+which nothing was running (the computer asleep, Chrome stalled) no longer
+counts, and one step is counted once every three minutes at most.
+
 No Options page is put into the window. The run's controls are in its chats' own
 panel, and the Options page a run was set up on (from PDF+ or Next run) closes
 once the run has started: at once where the run's chats are in another window,
@@ -2446,7 +2465,8 @@ leaves this browser, and the copy or file replaces each hash with "case 1",
 into a chat. **Download…** saves it as `Claude Extension Diagnostics <date
 time>.json`. Each also carries a summary of the runs the log mentions: status,
 step, run number and the conversation recorded for each chat, with no names.
-The log keeps the last 4,000 entries. **Clear** empties it. Only the worker
+The log keeps the last 4,000 entries, stored a hundred at a time so that adding
+a line does not rewrite the rest. **Clear** empties it. Only the worker
 writes it; pages send their entries there (`cum-diag`).
 
 ## Incognito recovery
